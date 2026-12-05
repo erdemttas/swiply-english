@@ -41,10 +41,10 @@ const server = createServer(async (req, res) => {
       const now = Date.now();
       const isPasswordReset = url.pathname === '/api/auth/forgot-password' || url.pathname === '/api/auth/reset-password';
       const rateMap = isPasswordReset ? passwordResetAttempts : attempts;
-      const limit = isPasswordReset ? 3 : 30;
+      const limit = isPasswordReset ? 5 : 30;
       for (const [key,value] of rateMap) if (value.until < now) rateMap.delete(key);
-      const entry = rateMap.get(address) || { count: 0, until: now + 900000 };
-      if (++entry.count > limit) throw httpError(429, isPasswordReset ? 'Çok fazla şifre yenileme isteği. 15 dakika sonra tekrar dene.' : 'Çok fazla deneme. 15 dakika sonra tekrar dene.');
+      const entry = rateMap.get(address) || { count: 0, until: now + (isPasswordReset ? 600000 : 900000) };
+      if (++entry.count > limit) throw httpError(429, isPasswordReset ? 'Çok fazla şifre yenileme isteği. 10 dakika sonra tekrar dene.' : 'Çok fazla deneme. 15 dakika sonra tekrar dene.');
       rateMap.set(address, entry);
       const body = await readBody(req, url.pathname.includes('reset-password') || url.pathname.includes('forgot-password') ? 8192 : 4096);
       if (url.pathname === '/api/auth/google') return send(res,200,await signInWithGoogle(pool,body.idToken));
