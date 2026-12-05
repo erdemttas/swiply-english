@@ -62,7 +62,7 @@ export default function ReelVideo({ category, reel, suspended, preferences }: { 
         <Text style={styles.text}>{error}</Text>
         <Pressable accessibilityRole="button" onPress={() => { setError(''); setReady(false); setPlaying(false); setAttempt(n => n + 1); }} style={styles.button}><Text style={styles.text}>Tekrar dene</Text></Pressable>
         <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(`https://www.youtube.com/watch?v=${reel.youtubeVideoId}&t=${Math.floor(start)}s`)} style={styles.button}><Text style={styles.text}>YouTube’da aç</Text></Pressable>
-      </View> : <WebView<object> key={`${attempt}:${preferences.layout}`} ref={web} source={{ html, baseUrl: origin }} originWhitelist={['https://*']} javaScriptEnabled allowsInlineMediaPlayback mediaPlaybackRequiresUserAction={false} scrollEnabled={false} style={styles.web}
+      </View> : <WebView<object> key={`${attempt}:${preferences.layout}`} ref={web} source={{ html, baseUrl: origin }} originWhitelist={['https://*']} javaScriptEnabled allowsInlineMediaPlayback mediaPlaybackRequiresUserAction={false} scrollEnabled={false} pointerEvents="none" style={styles.web}
         onError={() => { setPlaying(false); setError('YouTube bağlantısı kurulamadı.'); }}
         onMessage={event => {
           try {
@@ -82,8 +82,8 @@ export default function ReelVideo({ category, reel, suspended, preferences }: { 
 }
 
 const styles = StyleSheet.create({
-  player: { position: 'absolute', backgroundColor: '#000', overflow: 'hidden' },
-  web: { flex: 1, backgroundColor: '#000' },
+  player: { position: 'absolute', zIndex: 0, elevation: 0, backgroundColor: '#000', overflow: 'hidden' },
+  web: { flex: 1, zIndex: 0, backgroundColor: '#000' },
   error: { flex: 1, padding: 12, justifyContent: 'center', gap: 8 },
   text: { color: '#FFF', textAlign: 'center', fontSize: 16 },
   button: { minHeight: 48, justifyContent: 'center', backgroundColor: '#26364B', borderRadius: 12, paddingHorizontal: 12 },
