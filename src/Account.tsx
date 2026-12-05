@@ -357,16 +357,13 @@ function ForgotContent({ email, setEmail, busy, error, sent, onSubmit, onBack }:
 function VerifyCodeContent({ code, setCode, busy, error, onSubmit, onBack, onExpired }: { code: string; setCode: (value: string) => void; busy: boolean; error: string; onSubmit: () => void; onBack: () => void; onExpired: () => void }) {
   const [secondsLeft, setSecondsLeft] = useState(60);
   useEffect(() => {
-    const timer = setInterval(() => setSecondsLeft(value => {
-      if (value <= 1) {
-        clearInterval(timer);
-        onExpired();
-        return 0;
-      }
-      return value - 1;
-    }), 1000);
-    return () => clearInterval(timer);
-  }, []);
+    if (secondsLeft === 0) {
+      onExpired();
+      return;
+    }
+    const timer = setTimeout(() => setSecondsLeft(value => value - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [secondsLeft]);
   return <>
     <Text style={s.eyebrow}>KODU DOĞRULA</Text>
     <Text style={s.title}>Mailindeki kodu gir</Text>
