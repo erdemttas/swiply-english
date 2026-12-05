@@ -50,6 +50,8 @@ Set-Location -LiteralPath 'C:\s\android'
 ```
 
 - Development APK çıktısı: `C:\s\android\app\build\outputs\apk\debug\app-debug.apk`.
+- Aynı build komutu proje kökündeki `build-development.bat` dosyasına da yazıldı. Dosya, `C:\s\android` içindeki güncel native kopyadan debug APK üretir.
+- APK kurulduktan sonra development client/Metro açılışı için proje kökündeki `start-development.bat` dosyasına çift tıklanabilir. Bu dosya `npx expo start --dev-client` çalıştırır.
 - APK telefona kurulduktan sonra Metro için proje kökünde `npx expo start --dev-client` kullan.
 - RN 0.88, Nitro paketlerini generic New Architecture codegen modülü sanıp `NitroGoogleSignin.h` arayabiliyor. Bu nedenle kökteki `react-native.config.js`, `react-native-nitro-google-signin` ve `react-native-nitro-modules` için generic C++ autolinking alanlarını kapatır; Nitro'nun kendi CMake/autolinking'i kullanılmalıdır. Bu dosya native build'i etkiler; değişirse yeniden native build gerekir.
 - 5 Aralık 2026 development build denemesi, `app:buildCMakeDebug[arm64-v8a]` aşamasında `NitroGoogleSignin.h file not found` ile başarısız oldu. Expo autolinking 58.1.0, açıkça verilen `null` değerlerini fallback ile ezdiği için `scripts/patch-expo-autolinking.mjs` postinstall sırasında bu davranışı düzeltir. Workaround sonrası `npx expo prebuild --platform android --no-install --no-clean` çalıştırılmalı; ardından autolinking JSON'unda Nitro paketlerinde `libraryName` ve `cmakeListsPath` olmadan debug build başlatılmalıdır.
