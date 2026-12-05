@@ -2,7 +2,7 @@ import { createHash, randomInt } from 'node:crypto';
 import nodemailer from 'nodemailer';
 import { hashPassword, httpError } from './accounts.mjs';
 
-const TOKEN_TTL_MINUTES = 30;
+const TOKEN_TTL_MINUTES = 1;
 
 function tokenHash(token) {
   return createHash('sha256').update(token).digest('hex');
@@ -46,7 +46,7 @@ export async function requestPasswordReset(pool, rawEmail) {
 
   const token = String(randomInt(100000, 1000000));
   await pool.query('DELETE FROM password_reset_tokens WHERE user_id=$1', [result.rows[0].id]);
-  await pool.query("INSERT INTO password_reset_tokens(token_hash,user_id,expires_at) VALUES($1,$2,NOW()+INTERVAL '30 minutes')", [tokenHash(token), result.rows[0].id]);
+  await pool.query("INSERT INTO password_reset_tokens(token_hash,user_id,expires_at) VALUES($1,$2,NOW()+INTERVAL '1 minute')", [tokenHash(token), result.rows[0].id]);
   await sendResetEmail({ ...config, to: result.rows[0].email, code: token });
   return { ok: true };
 }

@@ -309,6 +309,12 @@ function ForgotContent({ email, setEmail, busy, error, sent, onSubmit, onBack }:
 
 function ResetContent({ resetToken, setResetToken, newPassword, setNewPassword, confirmPassword, setConfirmPassword, busy, error, done, onSubmit, onBack }: { resetToken: string; setResetToken: (value: string) => void; newPassword: string; setNewPassword: (value: string) => void; confirmPassword: string; setConfirmPassword: (value: string) => void; busy: boolean; error: string; done: boolean; onSubmit: () => void; onBack: () => void }) {
   const [showPassword, setShowPassword] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(60);
+  useEffect(() => {
+    if (done) return;
+    const timer = setInterval(() => setSecondsLeft(value => Math.max(0, value - 1)), 1000);
+    return () => clearInterval(timer);
+  }, [done]);
   if (done) {
     return <View style={s.successPanel}>
       <View style={s.successIcon}><CheckCircle2 size={30} color={colors.success} strokeWidth={2.2} /></View>
@@ -322,6 +328,7 @@ function ResetContent({ resetToken, setResetToken, newPassword, setNewPassword, 
     <Text style={s.title}>Yeni şifreni belirle</Text>
     <Text style={s.subtitle}>Mailine gelen 6 haneli kodu yaz, sonra en az 6 karakterli yeni şifreni oluştur.</Text>
     <Field label="6 haneli kod" value={resetToken} onChangeText={value => setResetToken(value.replace(/\D/g, '').slice(0, 6))} icon={Mail} keyboardType="number-pad" autoCapitalize="none" maxLength={6} />
+    <Text style={s.helperText}>Kodun geçerlilik süresi: {secondsLeft} saniye</Text>
     <Field label="Yeni şifre" value={newPassword} onChangeText={setNewPassword} icon={LockKeyhole} secureTextEntry={!showPassword} autoComplete="new-password" maxLength={128} right={<Pressable accessibilityRole="button" accessibilityLabel={showPassword ? 'Şifreleri gizle' : 'Şifreleri göster'} onPress={() => setShowPassword(value => !value)} hitSlop={10} style={s.iconButton}>{showPassword ? <EyeOff size={19} color={colors.muted} /> : <Eye size={19} color={colors.muted} />}</Pressable>} />
     <Field label="Yeni şifre tekrar" value={confirmPassword} onChangeText={setConfirmPassword} icon={LockKeyhole} secureTextEntry={!showPassword} autoComplete="new-password" maxLength={128} />
     {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
