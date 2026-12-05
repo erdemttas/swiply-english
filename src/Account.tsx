@@ -19,7 +19,7 @@ import { GoogleOneTapSignIn, isCancelledResponse, isSuccessResponse } from 'reac
 
 export type AccountUser = { id: string; name: string; email: string; avatar_url: string | null };
 type Session = { token: string; user: AccountUser };
-type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
+type AuthMode = 'login' | 'register' | 'forgot' | 'verify' | 'reset';
 type AuthIcon = ComponentType<{ color?: string; size?: number; strokeWidth?: number }>;
 const key = 'swiply.account.v1';
 const googleWebClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim() || '';
@@ -183,9 +183,26 @@ function AuthForm({ onSuccess, initialError }: { onSuccess: (session: Session) =
       await accountRequest('/api/auth/forgot-password', undefined, { email: normalizedEmail });
       setForgotSent(false);
       setResetToken('');
-      setMode('reset');
+      setMode('verify');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Sıfırlama bağlantısı gönderilemedi.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitVerifyCode = async () => {
+    if (!/^\d{6}$/.test(resetToken)) {
+      setError('Maildeki 6 haneli kodu gir.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await accountRequest('/api/auth/verify-reset-code', undefined, { token: resetToken });
+      setMode('reset');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Kod doğrulanamadı.');
     } finally {
       setBusy(false);
     }
@@ -238,8 +255,10 @@ function AuthForm({ onSuccess, initialError }: { onSuccess: (session: Session) =
           <View style={s.card}>
             {mode === 'forgot' ? (
               <ForgotContent email={email} setEmail={setEmail} busy={busy} error={error} sent={forgotSent} onSubmit={submitForgot} onBack={() => switchMode('login')} />
+            ) : mode === 'verify' ? (
+              <VerifyCodeContent code={resetToken} setCode={setResetToken} busy={busy} error={error} onSubmit={submitVerifyCode} onBack={() => switchMode('login')} />
             ) : mode === 'reset' ? (
-              <ResetContent resetToken={resetToken} setResetToken={setResetToken} newPassword={newPassword} setNewPassword={setNewPassword} confirmPassword={confirmPassword} setConfirmPassword={setConfirmPassword} busy={busy} error={error} done={resetDone} onSubmit={submitReset} onBack={() => switchMode('login')} />
+              <ResetContent newPassword={newPassword} setNewPassword={setNewPassword} confirmPassword={confirmPassword} setConfirmPassword={setConfirmPassword} busy={busy} error={error} done={resetDone} onSubmit={submitReset} onBack={() => switchMode('login')} />
             ) : (
               <>
                 <Text style={s.eyebrow}>{mode === 'register' ? 'BAŞLANGIÇ' : 'TEKRAR HOŞ GELDİN'}</Text>
@@ -307,14 +326,26 @@ function ForgotContent({ email, setEmail, busy, error, sent, onSubmit, onBack }:
   </>;
 }
 
-function ResetContent({ resetToken, setResetToken, newPassword, setNewPassword, confirmPassword, setConfirmPassword, busy, error, done, onSubmit, onBack }: { resetToken: string; setResetToken: (value: string) => void; newPassword: string; setNewPassword: (value: string) => void; confirmPassword: string; setConfirmPassword: (value: string) => void; busy: boolean; error: string; done: boolean; onSubmit: () => void; onBack: () => void }) {
-  const [showPassword, setShowPassword] = useState(false);
+function VerifyCodeContent({ code, setCode, busy, error, onSubmit, onBack }: { code: string; setCode: (value: string) => void; busy: boolean; error: string; onSubmit: () => void; onBack: () => void }) {
   const [secondsLeft, setSecondsLeft] = useState(60);
   useEffect(() => {
-    if (done) return;
     const timer = setInterval(() => setSecondsLeft(value => Math.max(0, value - 1)), 1000);
     return () => clearInterval(timer);
-  }, [done]);
+  }, []);
+  return <>
+    <Text style={s.eyebrow}>KODU DOĞRULA</Text>
+    <Text style={s.title}>Mailindeki kodu gir</Text>
+    <Text style={s.subtitle}>Swiply English mailinde gelen 6 haneli kodu aşağıya yaz.</Text>
+    <Field label="6 haneli kod" value={code} onChangeText={value => setCode(value.replace(/\D/g, '').slice(0, 6))} icon={Mail} keyboardType="number-pad" autoCapitalize="none" maxLength={6} />
+    <Text style={s.helperText}>Kodun geçerlilik süresi: {secondsLeft} saniye</Text>
+    {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
+    <PrimaryButton label="Kodu doğrula" busy={busy} onPress={onSubmit} />
+    <Pressable accessibilityRole="button" onPress={onBack} style={({ pressed }) => [s.secondaryButton, pressed && s.pressed]}><ArrowLeft size={18} color={colors.ink} /><Text style={s.secondaryText}>Giriş ekranına dön</Text></Pressable>
+  </>;
+}
+
+function ResetContent({ newPassword, setNewPassword, confirmPassword, setConfirmPassword, busy, error, done, onSubmit, onBack }: { newPassword: string; setNewPassword: (value: string) => void; confirmPassword: string; setConfirmPassword: (value: string) => void; busy: boolean; error: string; done: boolean; onSubmit: () => void; onBack: () => void }) {
+  const [showPassword, setShowPassword] = useState(false);
   if (done) {
     return <View style={s.successPanel}>
       <View style={s.successIcon}><CheckCircle2 size={30} color={colors.success} strokeWidth={2.2} /></View>
@@ -326,9 +357,7 @@ function ResetContent({ resetToken, setResetToken, newPassword, setNewPassword, 
   return <>
     <Text style={s.eyebrow}>GÜVENLİK</Text>
     <Text style={s.title}>Yeni şifreni belirle</Text>
-    <Text style={s.subtitle}>Mailine gelen 6 haneli kodu yaz, sonra en az 6 karakterli yeni şifreni oluştur.</Text>
-    <Field label="6 haneli kod" value={resetToken} onChangeText={value => setResetToken(value.replace(/\D/g, '').slice(0, 6))} icon={Mail} keyboardType="number-pad" autoCapitalize="none" maxLength={6} />
-    <Text style={s.helperText}>Kodun geçerlilik süresi: {secondsLeft} saniye</Text>
+    <Text style={s.subtitle}>Kod doğrulandı. Şimdi en az 6 karakterli yeni şifreni oluştur.</Text>
     <Field label="Yeni şifre" value={newPassword} onChangeText={setNewPassword} icon={LockKeyhole} secureTextEntry={!showPassword} autoComplete="new-password" maxLength={128} right={<Pressable accessibilityRole="button" accessibilityLabel={showPassword ? 'Şifreleri gizle' : 'Şifreleri göster'} onPress={() => setShowPassword(value => !value)} hitSlop={10} style={s.iconButton}>{showPassword ? <EyeOff size={19} color={colors.muted} /> : <Eye size={19} color={colors.muted} />}</Pressable>} />
     <Field label="Yeni şifre tekrar" value={confirmPassword} onChangeText={setConfirmPassword} icon={LockKeyhole} secureTextEntry={!showPassword} autoComplete="new-password" maxLength={128} />
     {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}

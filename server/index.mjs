@@ -7,7 +7,7 @@ import { authenticate, signIn, signOut, httpError } from './accounts.mjs';
 import { insertStudyEvents, getStudyStats } from './study-store.mjs';
 import { getEntitlement, publicBillingConfig, verifyGooglePurchase } from './subscriptions.mjs';
 import { signInWithGoogle } from './google-auth.mjs';
-import { requestPasswordReset, resetPassword } from './password-reset.mjs';
+import { requestPasswordReset, resetPassword, verifyPasswordResetCode } from './password-reset.mjs';
 import { dayKey } from '../src/studyMath.ts';
 
 const pool = createPool();
@@ -35,7 +35,7 @@ const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
     if (url.pathname === '/health') return send(res, 200, { ok: true, app: 'swiply-english', r2: r2Configured(), database: true });
-    if (['/api/auth/login','/api/auth/register','/api/auth/google','/api/auth/forgot-password','/api/auth/reset-password'].includes(url.pathname) && req.method === 'POST') {
+    if (['/api/auth/login','/api/auth/register','/api/auth/google','/api/auth/forgot-password','/api/auth/verify-reset-code','/api/auth/reset-password'].includes(url.pathname) && req.method === 'POST') {
       const address = req.socket.remoteAddress;
       const now = Date.now();
       for (const [key,value] of attempts) if (value.until < now) attempts.delete(key);
@@ -45,6 +45,7 @@ const server = createServer(async (req, res) => {
       const body = await readBody(req, url.pathname.includes('reset-password') || url.pathname.includes('forgot-password') ? 8192 : 4096);
       if (url.pathname === '/api/auth/google') return send(res,200,await signInWithGoogle(pool,body.idToken));
       if (url.pathname === '/api/auth/forgot-password') return send(res,200,await requestPasswordReset(pool,body.email));
+      if (url.pathname === '/api/auth/verify-reset-code') return send(res,200,await verifyPasswordResetCode(pool,body.token));
       if (url.pathname === '/api/auth/reset-password') return send(res,200,await resetPassword(pool,body.token,body.password));
       return send(res,200,await signIn(pool,body,url.pathname.endsWith('/register')));
     }

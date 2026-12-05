@@ -74,3 +74,11 @@ export async function resetPassword(pool, rawToken, rawPassword) {
     client.release();
   }
 }
+
+export async function verifyPasswordResetCode(pool, rawToken) {
+  const token = String(rawToken || '').trim();
+  if (!/^(?:\d{6}|[a-f0-9]{64})$/.test(token)) throw httpError(400, '6 haneli kod geçersiz.');
+  const result = await pool.query('SELECT 1 FROM password_reset_tokens WHERE token_hash=$1 AND used_at IS NULL AND expires_at>NOW()', [tokenHash(token)]);
+  if (!result.rows[0]) throw httpError(400, 'Kod geçersiz veya süresi dolmuş.');
+  return { ok: true };
+}
