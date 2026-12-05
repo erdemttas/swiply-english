@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, type ComponentType, typ
 import * as SecureStore from 'expo-secure-store';
 import {
   ActivityIndicator,
+  BackHandler,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -135,12 +136,39 @@ function AuthForm({ onSuccess, initialError }: { onSuccess: (session: Session) =
     setForgotSent(false);
     setShowPassword(false);
     setResetDone(false);
-    if (next !== 'reset') {
+    if (next !== 'reset' && next !== 'verify') {
       setResetToken('');
       setNewPassword('');
       setConfirmPassword('');
     }
   };
+
+  const goBack = () => {
+    if (mode === 'reset') {
+      setMode('verify');
+      setError('');
+      setResetDone(false);
+      setNewPassword('');
+      setConfirmPassword('');
+      return;
+    }
+    if (mode === 'verify') {
+      setMode('forgot');
+      setResetToken('');
+      setError('');
+      return;
+    }
+    switchMode('login');
+  };
+
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (mode === 'login') return false;
+      goBack();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [mode]);
 
   const submit = async () => {
     setBusy(true);
@@ -239,7 +267,7 @@ function AuthForm({ onSuccess, initialError }: { onSuccess: (session: Session) =
         <View style={s.scrollContent}>
           <View style={s.headerRow}>
             {mode !== 'login' ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="Geri dön" onPress={() => switchMode('login')} hitSlop={10} style={({ pressed }) => [s.backButton, pressed && s.pressed]}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Geri dön" onPress={goBack} hitSlop={10} style={({ pressed }) => [s.backButton, pressed && s.pressed]}>
                 <ArrowLeft size={20} color={colors.ink} strokeWidth={2.2} />
               </Pressable>
             ) : <View style={s.backButtonPlaceholder} />}
@@ -256,9 +284,9 @@ function AuthForm({ onSuccess, initialError }: { onSuccess: (session: Session) =
             {mode === 'forgot' ? (
               <ForgotContent email={email} setEmail={setEmail} busy={busy} error={error} sent={forgotSent} onSubmit={submitForgot} onBack={() => switchMode('login')} />
             ) : mode === 'verify' ? (
-              <VerifyCodeContent code={resetToken} setCode={setResetToken} busy={busy} error={error} onSubmit={submitVerifyCode} onBack={() => switchMode('login')} />
+              <VerifyCodeContent code={resetToken} setCode={setResetToken} busy={busy} error={error} onSubmit={submitVerifyCode} onBack={() => { setMode('forgot'); setResetToken(''); setError(''); }} onExpired={() => { setMode('forgot'); setResetToken(''); setError('Kodun süresi doldu. Yeni kod iste.'); }} />
             ) : mode === 'reset' ? (
-              <ResetContent newPassword={newPassword} setNewPassword={setNewPassword} confirmPassword={confirmPassword} setConfirmPassword={setConfirmPassword} busy={busy} error={error} done={resetDone} onSubmit={submitReset} onBack={() => switchMode('login')} />
+              <ResetContent newPassword={newPassword} setNewPassword={setNewPassword} confirmPassword={confirmPassword} setConfirmPassword={setConfirmPassword} busy={busy} error={error} done={resetDone} onSubmit={submitReset} onBack={goBack} />
             ) : (
               <>
                 <Text style={s.eyebrow}>{mode === 'register' ? 'BAŞLANGIÇ' : 'TEKRAR HOŞ GELDİN'}</Text>
@@ -326,10 +354,17 @@ function ForgotContent({ email, setEmail, busy, error, sent, onSubmit, onBack }:
   </>;
 }
 
-function VerifyCodeContent({ code, setCode, busy, error, onSubmit, onBack }: { code: string; setCode: (value: string) => void; busy: boolean; error: string; onSubmit: () => void; onBack: () => void }) {
+function VerifyCodeContent({ code, setCode, busy, error, onSubmit, onBack, onExpired }: { code: string; setCode: (value: string) => void; busy: boolean; error: string; onSubmit: () => void; onBack: () => void; onExpired: () => void }) {
   const [secondsLeft, setSecondsLeft] = useState(60);
   useEffect(() => {
-    const timer = setInterval(() => setSecondsLeft(value => Math.max(0, value - 1)), 1000);
+    const timer = setInterval(() => setSecondsLeft(value => {
+      if (value <= 1) {
+        clearInterval(timer);
+        onExpired();
+        return 0;
+      }
+      return value - 1;
+    }), 1000);
     return () => clearInterval(timer);
   }, []);
   return <>
@@ -413,7 +448,7 @@ const s = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.background },
   loading: { flex: 1, backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center', gap: 12 },
   loadingText: { color: colors.muted, fontSize: 14 },
-  scrollContent: { flex: 1, paddingHorizontal: 20, paddingTop: 6, paddingBottom: 10, justifyContent: 'center' },
+  scrollContent: { flex: 1, paddingHorizontal: 20, paddingTop: Platform.OS === 'android' ? 18 : 6, paddingBottom: 10, justifyContent: 'center' },
   headerRow: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   backButton: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   backButtonPlaceholder: { width: 42, height: 42 },
