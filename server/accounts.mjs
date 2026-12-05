@@ -23,7 +23,7 @@ export async function authenticate(pool, req) {
 export async function signIn(pool, body, register) {
   const email = String(body.email || '').trim().toLowerCase();
   const password = body.password;
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || typeof password !== 'string' || password.length < 8 || password.length > 128) throw httpError(400, 'Geçerli bir e-posta ve en az 8 karakter şifre gir.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || typeof password !== 'string' || password.length < 6 || password.length > 128) throw httpError(400, 'Geçerli bir e-posta ve en az 6 karakter şifre gir.');
   let user;
   if (register) {
     const name = String(body.name || '').trim().slice(0, 60);

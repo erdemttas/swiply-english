@@ -67,6 +67,14 @@ CREATE TABLE IF NOT EXISTS app_sessions (
   user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
   expires_at TIMESTAMPTZ NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+  token_hash TEXT PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS password_reset_tokens_user_idx ON password_reset_tokens(user_id);
 CREATE TABLE IF NOT EXISTS study_events (
   user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
   event_id TEXT NOT NULL,

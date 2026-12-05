@@ -1,64 +1,442 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import * as SecureStore from 'expo-secure-store';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Image,
+  KeyboardAvoidingView,
+  Linking,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type TextInputProps,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck, UserRound } from 'lucide-react-native';
 import { apiUrl } from './api';
 import { GoogleOneTapSignIn, isCancelledResponse, isSuccessResponse } from 'react-native-nitro-google-signin';
+
 export type AccountUser = { id: string; name: string; email: string; avatar_url: string | null };
 type Session = { token: string; user: AccountUser };
+type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
+type AuthIcon = ComponentType<{ color?: string; size?: number; strokeWidth?: number }>;
 const key = 'swiply.account.v1';
 const googleWebClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim() || '';
+
 export async function accountRequest(path: string, token?: string, body?: unknown) {
-  const controller = new AbortController(); const timeout = setTimeout(()=>controller.abort(),15000);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
   try {
-    const response = await fetch(`${apiUrl()}${path}`,{ method: body === undefined ? 'GET' : 'POST',headers:{'Content-Type':'application/json',...(token ? {Authorization:`Bearer ${token}`} : {})},body:body === undefined ? undefined : JSON.stringify(body),signal:controller.signal });
+    const response = await fetch(`${apiUrl()}${path}`, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller.signal,
+    });
     const result = await response.json();
-    if (!response.ok) throw Object.assign(new Error(result.error || 'İşlem tamamlanamadı.'),{status:response.status});
+    if (!response.ok) throw Object.assign(new Error(result.error || 'İşlem tamamlanamadı.'), { status: response.status });
     return result;
-  } finally { clearTimeout(timeout); }
+  } finally {
+    clearTimeout(timeout);
+  }
 }
-const AccountContext = createContext<{ session: Session; logout: ()=>Promise<void>; updateUser: (user: AccountUser)=>Promise<void> } | null>(null);
-export function useAccount() { const account = useContext(AccountContext); if (!account) throw new Error('Hesap gerekli.'); return account; }
-export default function AccountProvider({children}:{children:ReactNode}) {
-  const [session,setSession] = useState<Session|null>(null), [ready,setReady] = useState(false), [error,setError]=useState('');
-  useEffect(()=>{
-    if(Platform.OS==='web'||!googleWebClientId)return;
-    try { GoogleOneTapSignIn.configure({webClientId:googleWebClientId,offlineAccess:false}); } catch { /* Native build is configured after the OAuth client is created. */ }
-  },[]);
-  useEffect(()=> { let alive=true;
-    SecureStore.getItemAsync(key).then(async raw=> {
-      if(!raw) return;
-      const cached = JSON.parse(raw) as Session;
-      if(!cached.token || !cached.user?.id) return;
-      try { const result = await accountRequest('/api/auth/me',cached.token); if(alive) setSession({...cached,user:result.user}); }
-      catch(e) { if((e as {status?:number}).status===401) await SecureStore.deleteItemAsync(key); else if(alive) setSession(cached); }
-    }).catch(()=>{if(alive)setError('Oturum okunamadı. Tekrar giriş yap.');}).finally(()=>{if(alive)setReady(true);});
-    return ()=>{alive=false;};
-  },[]);
-  const accept = async(next:Session)=> { await SecureStore.setItemAsync(key,JSON.stringify(next)); setSession(next); };
-  if(!ready) return <View style={s.loading}><ActivityIndicator color="#4F80F7"/><Text>Hesabın açılıyor…</Text></View>;
-  if(!session) return <AuthForm onSuccess={accept} initialError={error}/>;
-  return <AccountContext.Provider value={{session, logout:async()=>{await SecureStore.deleteItemAsync(key);setSession(null);void accountRequest('/api/auth/logout',session.token,{}).catch(()=>{});},updateUser:async user=>accept({...session,user})}}><View key={session.user.id} style={{flex:1}}>{children}</View></AccountContext.Provider>;
+
+const AccountContext = createContext<{ session: Session; logout: () => Promise<void>; updateUser: (user: AccountUser) => Promise<void> } | null>(null);
+export function useAccount() {
+  const account = useContext(AccountContext);
+  if (!account) throw new Error('Hesap gerekli.');
+  return account;
 }
-function AuthForm({onSuccess,initialError}:{onSuccess:(session:Session)=>Promise<void>;initialError:string}) {
-  const [register,setRegister]=useState(false),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[name,setName]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(initialError);
-  const submit=async()=>{setBusy(true);setError('');try{await onSuccess(await accountRequest(`/api/auth/${register?'register':'login'}`,undefined,{email,password,name}));}catch(e){setError(e instanceof Error?e.message:'Bağlantı kurulamadı.');}finally{setBusy(false);}};
-  const submitGoogle=async()=>{setBusy(true);setError('');try{
-    if(!googleWebClientId)throw new Error('Google giriş ayarı henüz tamamlanmadı.');
-    await GoogleOneTapSignIn.checkPlayServices();
-    const response=await GoogleOneTapSignIn.presentExplicitSignIn();
-    if(isCancelledResponse(response))return;
-    if(!isSuccessResponse(response)||!response.data.idToken)throw new Error('Google girişi tamamlanamadı.');
-    await onSuccess(await accountRequest('/api/auth/google',undefined,{idToken:response.data.idToken}));
-  }catch(e){setError(e instanceof Error?e.message:'Google ile giriş yapılamadı.');}finally{setBusy(false);}};
-  return <KeyboardAvoidingView style={{flex:1,backgroundColor:'#F5F7FF'}} behavior={Platform.OS==='ios'?'padding':undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.form}>
-    <Text style={s.brand}>Swiply English</Text><Text style={s.title}>{register?'Hesabını oluştur':'Tekrar hoş geldin'}</Text><Text style={s.copy}>Çalışmaların ve istatistiklerin hesabında biriksin.</Text>
-    {register&&<><Text style={s.label}>Adın</Text><TextInput style={s.input} value={name} onChangeText={setName} autoComplete="name" accessibilityLabel="Adın" maxLength={60}/></>}
-    <Text style={s.label}>E-posta</Text><TextInput style={s.input} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" accessibilityLabel="E-posta"/>
-    <Text style={s.label}>Şifre</Text><TextInput style={s.input} value={password} onChangeText={setPassword} secureTextEntry autoComplete={register?'new-password':'current-password'} accessibilityLabel="Şifre" maxLength={128}/>
-    {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}
-    <Pressable disabled={busy} onPress={()=>void submit()} accessibilityRole="button" style={({pressed})=>[s.button,{opacity:busy||pressed?0.6:1}]}>{busy?<ActivityIndicator color="white"/>:<Text style={s.buttonText}>{register?'Kayıt ol':'Giriş yap'}</Text>}</Pressable>
-    <Pressable disabled={busy} onPress={()=>void submitGoogle()} accessibilityRole="button" style={({pressed})=>[s.googleButton,{opacity:busy||pressed?0.6:1}]}><Text style={s.googleMark}>G</Text><Text style={s.googleButtonText}>Google ile devam et</Text></Pressable>
-    <Pressable disabled={busy} onPress={()=>{setRegister(!register);setError('');}} accessibilityRole="button" style={s.switch}><Text style={s.link}>{register?'Hesabın var mı? Giriş yap':'İlk kez mi geldin? Kayıt ol'}</Text></Pressable>
-  </ScrollView></KeyboardAvoidingView>;
+
+export default function AccountProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (Platform.OS === 'web' || !googleWebClientId) return;
+    try {
+      GoogleOneTapSignIn.configure({ webClientId: googleWebClientId, offlineAccess: false });
+    } catch {
+      // Native Google configuration is supplied by the dev/release build.
+    }
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    SecureStore.getItemAsync(key)
+      .then(async raw => {
+        if (!raw) return;
+        const cached = JSON.parse(raw) as Session;
+        if (!cached.token || !cached.user?.id) return;
+        try {
+          const result = await accountRequest('/api/auth/me', cached.token);
+          if (alive) setSession({ ...cached, user: result.user });
+        } catch (e) {
+          if ((e as { status?: number }).status === 401) await SecureStore.deleteItemAsync(key);
+          else if (alive) setSession(cached);
+        }
+      })
+      .catch(() => {
+        if (alive) setError('Oturum okunamadı. Tekrar giriş yap.');
+      })
+      .finally(() => {
+        if (alive) setReady(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const accept = async (next: Session) => {
+    await SecureStore.setItemAsync(key, JSON.stringify(next));
+    setSession(next);
+  };
+
+  if (!ready) return <View style={s.loading}><ActivityIndicator color={colors.primary} /><Text style={s.loadingText}>Hesabın açılıyor…</Text></View>;
+  if (!session) return <AuthForm onSuccess={accept} initialError={error} />;
+
+  return (
+    <AccountContext.Provider
+      value={{
+        session,
+        logout: async () => {
+          await SecureStore.deleteItemAsync(key);
+          setSession(null);
+          void accountRequest('/api/auth/logout', session.token, {}).catch(() => {});
+        },
+        updateUser: async user => accept({ ...session, user }),
+      }}
+    >
+      <View key={session.user.id} style={{ flex: 1 }}>{children}</View>
+    </AccountContext.Provider>
+  );
 }
-const s=StyleSheet.create({loading:{flex:1,backgroundColor:'#F5F7FF',justifyContent:'center',alignItems:'center',gap:12},form:{flexGrow:1,justifyContent:'center',padding:24,paddingBottom:48},brand:{fontSize:30,fontWeight:'900',color:'#4F80F7',marginBottom:32},title:{fontSize:25,fontWeight:'800',color:'#17233F'},copy:{color:'#52627B',lineHeight:22,marginTop:8,marginBottom:24},label:{color:'#17233F',fontWeight:'700',marginBottom:8,marginTop:14},input:{backgroundColor:'white',borderColor:'#BCC8DE',borderWidth:1,borderRadius:16,padding:16,minHeight:52,fontSize:16,color:'#17233F'},button:{minHeight:52,backgroundColor:'#4F80F7',borderRadius:16,alignItems:'center',justifyContent:'center',marginTop:24},buttonText:{color:'white',fontWeight:'800',fontSize:16},googleButton:{minHeight:52,backgroundColor:'#FFFFFF',borderRadius:16,alignItems:'center',justifyContent:'center',marginTop:12,borderWidth:1,borderColor:'#CBD3E4',flexDirection:'row',gap:10},googleMark:{color:'#4285F4',fontSize:18,fontWeight:'900'},googleButtonText:{color:'#17233F',fontWeight:'800',fontSize:16},error:{color:'#B12F40',marginTop:16,lineHeight:22},switch:{minHeight:48,alignItems:'center',justifyContent:'center',marginTop:12},link:{color:'#315FC1',fontWeight:'700'}});
+
+function AuthForm({ onSuccess, initialError }: { onSuccess: (session: Session) => Promise<void>; initialError: string }) {
+  const [mode, setMode] = useState<AuthMode>('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState(initialError);
+  const [forgotSent, setForgotSent] = useState(false);
+  const [resetToken, setResetToken] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [resetDone, setResetDone] = useState(false);
+
+  const switchMode = (next: AuthMode) => {
+    setMode(next);
+    setError('');
+    setForgotSent(false);
+    setShowPassword(false);
+    setResetDone(false);
+    if (next !== 'reset') {
+      setResetToken('');
+      setNewPassword('');
+      setConfirmPassword('');
+    }
+  };
+
+  useEffect(() => {
+    const openResetLink = (url: string | null | undefined) => {
+      if (!url || !url.startsWith('swiplyenglish://reset-password')) return;
+      try {
+        const token = new URL(url).searchParams.get('token');
+        if (!token) return;
+        setResetToken(token);
+        setMode('reset');
+        setError('');
+        setResetDone(false);
+      } catch {
+        setError('Şifre yenileme bağlantısı okunamadı.');
+      }
+    };
+    Linking.getInitialURL().then(openResetLink).catch(() => {});
+    const subscription = Linking.addEventListener('url', event => openResetLink(event.url));
+    return () => subscription.remove();
+  }, []);
+
+  const submit = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await onSuccess(await accountRequest(`/api/auth/${mode === 'register' ? 'register' : 'login'}`, undefined, { email, password, name: `${firstName} ${lastName}`.trim() }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Bağlantı kurulamadı.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitGoogle = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      if (!googleWebClientId) throw new Error('Google giriş ayarı henüz tamamlanmadı.');
+      await GoogleOneTapSignIn.checkPlayServices();
+      const response = await GoogleOneTapSignIn.presentExplicitSignIn();
+      if (isCancelledResponse(response)) return;
+      if (!isSuccessResponse(response) || !response.data.idToken) throw new Error('Google girişi tamamlanamadı.');
+      await onSuccess(await accountRequest('/api/auth/google', undefined, { idToken: response.data.idToken }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Google ile giriş yapılamadı.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitForgot = async () => {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      setError('Geçerli bir e-posta adresi gir.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await accountRequest('/api/auth/forgot-password', undefined, { email: normalizedEmail });
+      setForgotSent(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Sıfırlama bağlantısı gönderilemedi.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitReset = async () => {
+    if (!resetToken) {
+      setError('Şifre yenileme bağlantısı eksik.');
+      return;
+    }
+    if (newPassword.length < 6) {
+      setError('Yeni şifren en az 6 karakter olmalı.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError('Şifreler birbiriyle eşleşmiyor.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await accountRequest('/api/auth/reset-password', undefined, { token: resetToken, password: newPassword });
+      setResetDone(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Şifre yenilenemedi.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <SafeAreaView style={s.safeArea} edges={['top', 'bottom']}>
+      <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <View style={s.scrollContent}>
+          <View style={s.headerRow}>
+            {mode !== 'login' ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Geri dön" onPress={() => switchMode('login')} hitSlop={10} style={({ pressed }) => [s.backButton, pressed && s.pressed]}>
+                <ArrowLeft size={20} color={colors.ink} strokeWidth={2.2} />
+              </Pressable>
+            ) : <View style={s.backButtonPlaceholder} />}
+            <View style={s.secureBadge}><ShieldCheck size={15} color={colors.primary} strokeWidth={2.4} /><Text style={s.secureText}>Güvenli öğrenme hesabı</Text></View>
+            <View style={s.backButtonPlaceholder} />
+          </View>
+
+          <View style={s.brandBlock}>
+            <View style={s.logoHalo}><Image source={require('../assets/brand/logo-symbol.png')} style={s.logo} resizeMode="contain" /></View>
+            <Text style={s.brand}>Swiply English</Text>
+          </View>
+
+          <View style={s.card}>
+            {mode === 'forgot' ? (
+              <ForgotContent email={email} setEmail={setEmail} busy={busy} error={error} sent={forgotSent} onSubmit={submitForgot} onBack={() => switchMode('login')} />
+            ) : mode === 'reset' ? (
+              <ResetContent newPassword={newPassword} setNewPassword={setNewPassword} confirmPassword={confirmPassword} setConfirmPassword={setConfirmPassword} busy={busy} error={error} done={resetDone} onSubmit={submitReset} onBack={() => switchMode('login')} />
+            ) : (
+              <>
+                <Text style={s.eyebrow}>{mode === 'register' ? 'BAŞLANGIÇ' : 'TEKRAR HOŞ GELDİN'}</Text>
+                <Text style={s.title}>{mode === 'register' ? 'Hesabını oluştur' : 'Öğrenmeye devam et'}</Text>
+                <Text style={s.subtitle}>{mode === 'register' ? 'Kelimelerini, ilerlemeni ve günlük serini tek yerde tut.' : 'Çalışmaların kaldığın yerden devam etsin.'}</Text>
+
+                {mode === 'register' && <View style={s.nameRow}>
+                  <View style={s.nameField}><Field label="Ad" value={firstName} onChangeText={setFirstName} icon={UserRound} autoComplete="name" maxLength={30} /></View>
+                  <View style={s.nameField}><Field label="Soyad" value={lastName} onChangeText={setLastName} icon={UserRound} autoComplete="family-name" maxLength={30} /></View>
+                </View>}
+                <Field label="E-posta" value={email} onChangeText={setEmail} icon={Mail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
+                <Field
+                  label="Şifre"
+                  value={password}
+                  onChangeText={setPassword}
+                  icon={LockKeyhole}
+                  secureTextEntry={!showPassword}
+                  autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                  maxLength={128}
+                  right={
+                    <Pressable accessibilityRole="button" accessibilityLabel={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'} onPress={() => setShowPassword(value => !value)} hitSlop={10} style={s.iconButton}>
+                      {showPassword ? <EyeOff size={19} color={colors.muted} /> : <Eye size={19} color={colors.muted} />}
+                    </Pressable>
+                  }
+                />
+                {mode === 'login' && <Pressable accessibilityRole="button" onPress={() => switchMode('forgot')} style={({ pressed }) => [s.forgotLink, pressed && s.pressed]}><Text style={s.forgotText}>Şifreni mi unuttun?</Text></Pressable>}
+                {mode === 'register' && <View style={s.helperRow}><CheckCircle2 size={16} color={colors.success} /><Text style={s.helperText}>En az 6 karakter kullan. Şifreni kimseyle paylaşma.</Text></View>}
+                {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
+
+                <PrimaryButton label={mode === 'register' ? 'Hesap oluştur' : 'Giriş yap'} busy={busy} onPress={() => void submit()} />
+                <Divider />
+                <GoogleButton busy={busy} onPress={() => void submitGoogle()} />
+
+                <View style={s.bottomPrompt}>
+                  <Text style={s.promptText}>{mode === 'register' ? 'Zaten hesabın var mı?' : 'İlk kez mi geldin?'}</Text>
+                  <Pressable accessibilityRole="button" onPress={() => switchMode(mode === 'register' ? 'login' : 'register')} style={({ pressed }) => [pressed && s.pressed]}><Text style={s.promptLink}>{mode === 'register' ? 'Giriş yap' : 'Hesap oluştur'}</Text></Pressable>
+                </View>
+              </>
+            )}
+          </View>
+          <Text style={s.footer}>Devam ederek Swiply English kullanım koşullarını kabul etmiş olursun.</Text>
+        </View>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+function ForgotContent({ email, setEmail, busy, error, sent, onSubmit, onBack }: { email: string; setEmail: (value: string) => void; busy: boolean; error: string; sent: boolean; onSubmit: () => void; onBack: () => void }) {
+  if (sent) {
+    return <View style={s.successPanel}>
+      <View style={s.successIcon}><CheckCircle2 size={30} color={colors.success} strokeWidth={2.2} /></View>
+      <Text style={s.title}>E-postanı kontrol et</Text>
+      <Text style={s.subtitle}>Adresin kayıtlıysa şifre yenileme bağlantısını gönderdik. Gelen kutunu ve spam klasörünü kontrol et.</Text>
+      <Pressable accessibilityRole="button" onPress={onBack} style={({ pressed }) => [s.secondaryButton, pressed && s.pressed]}><Text style={s.secondaryText}>Giriş ekranına dön</Text></Pressable>
+    </View>;
+  }
+  return <>
+    <Text style={s.eyebrow}>HESABINA ERİŞ</Text>
+    <Text style={s.title}>Şifreni yenile</Text>
+    <Text style={s.subtitle}>E-posta adresini yazalım, sana güvenli bir yenileme bağlantısı gönderelim.</Text>
+    <Field label="E-posta" value={email} onChangeText={setEmail} icon={Mail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
+    {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
+    <PrimaryButton label="Bağlantı gönder" busy={busy} onPress={onSubmit} />
+    <Pressable accessibilityRole="button" onPress={onBack} style={({ pressed }) => [s.secondaryButton, pressed && s.pressed]}><ArrowLeft size={18} color={colors.ink} /><Text style={s.secondaryText}>Giriş ekranına dön</Text></Pressable>
+  </>;
+}
+
+function ResetContent({ newPassword, setNewPassword, confirmPassword, setConfirmPassword, busy, error, done, onSubmit, onBack }: { newPassword: string; setNewPassword: (value: string) => void; confirmPassword: string; setConfirmPassword: (value: string) => void; busy: boolean; error: string; done: boolean; onSubmit: () => void; onBack: () => void }) {
+  const [showPassword, setShowPassword] = useState(false);
+  if (done) {
+    return <View style={s.successPanel}>
+      <View style={s.successIcon}><CheckCircle2 size={30} color={colors.success} strokeWidth={2.2} /></View>
+      <Text style={s.title}>Şifren yenilendi</Text>
+      <Text style={s.subtitle}>Yeni şifrenle hesabına giriş yapabilirsin. Güvenliğin için diğer oturumların kapatıldı.</Text>
+      <Pressable accessibilityRole="button" onPress={onBack} style={({ pressed }) => [s.secondaryButton, pressed && s.pressed]}><Text style={s.secondaryText}>Giriş ekranına dön</Text></Pressable>
+    </View>;
+  }
+  return <>
+    <Text style={s.eyebrow}>GÜVENLİK</Text>
+    <Text style={s.title}>Yeni şifreni belirle</Text>
+    <Text style={s.subtitle}>En az 6 karakterli yeni bir şifre oluştur.</Text>
+    <Field label="Yeni şifre" value={newPassword} onChangeText={setNewPassword} icon={LockKeyhole} secureTextEntry={!showPassword} autoComplete="new-password" maxLength={128} right={<Pressable accessibilityRole="button" accessibilityLabel={showPassword ? 'Şifreleri gizle' : 'Şifreleri göster'} onPress={() => setShowPassword(value => !value)} hitSlop={10} style={s.iconButton}>{showPassword ? <EyeOff size={19} color={colors.muted} /> : <Eye size={19} color={colors.muted} />}</Pressable>} />
+    <Field label="Yeni şifre tekrar" value={confirmPassword} onChangeText={setConfirmPassword} icon={LockKeyhole} secureTextEntry={!showPassword} autoComplete="new-password" maxLength={128} />
+    {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
+    <PrimaryButton label="Şifreyi güncelle" busy={busy} onPress={onSubmit} />
+    <Pressable accessibilityRole="button" onPress={onBack} style={({ pressed }) => [s.secondaryButton, pressed && s.pressed]}><ArrowLeft size={18} color={colors.ink} /><Text style={s.secondaryText}>Giriş ekranına dön</Text></Pressable>
+  </>;
+}
+
+type FieldProps = Omit<TextInputProps, 'value' | 'onChangeText' | 'style'>;
+function Field({ label, value, onChangeText, icon: Icon, right, ...props }: { label: string; value: string; onChangeText: (value: string) => void; icon: AuthIcon; right?: ReactNode } & FieldProps) {
+  return <View style={s.fieldGroup}>
+    <Text style={s.label}>{label}</Text>
+    <View style={s.inputShell}>
+      <Icon size={19} color={colors.muted} strokeWidth={2} />
+      <TextInput {...props} value={value} onChangeText={onChangeText} style={s.input} placeholder={label} placeholderTextColor={colors.placeholder} accessibilityLabel={label} />
+      {right}
+    </View>
+  </View>;
+}
+
+function PrimaryButton({ label, busy, onPress }: { label: string; busy: boolean; onPress: () => void }) {
+  return <Pressable disabled={busy} accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.primaryButton, pressed && s.primaryPressed, busy && s.disabled]}>
+    {busy ? <ActivityIndicator color={colors.white} /> : <><Text style={s.primaryText}>{label}</Text><ArrowRight size={19} color={colors.white} strokeWidth={2.4} /></>}
+  </Pressable>;
+}
+
+function GoogleButton({ busy, onPress }: { busy: boolean; onPress: () => void }) {
+  return <Pressable disabled={busy} accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.googleButton, pressed && s.pressed, busy && s.disabled]}>
+    {busy ? <ActivityIndicator color={colors.ink} /> : <><Text style={s.googleMark}>G</Text><Text style={s.googleText}>Google ile devam et</Text></>}
+  </Pressable>;
+}
+
+function Divider() {
+  return <View style={s.dividerRow}><View style={s.divider} /><Text style={s.dividerText}>veya</Text><View style={s.divider} /></View>;
+}
+
+const colors = {
+  primary: '#4F80F7',
+  primaryDark: '#315FC1',
+  background: '#F5F7FF',
+  surface: '#FFFFFF',
+  ink: '#17233F',
+  muted: '#6D7B94',
+  placeholder: '#9BA8BC',
+  border: '#DCE3F0',
+  softBlue: '#EAF1FF',
+  success: '#20A36A',
+  white: '#FFFFFF',
+};
+
+const s = StyleSheet.create({
+  flex: { flex: 1 },
+  safeArea: { flex: 1, backgroundColor: colors.background },
+  loading: { flex: 1, backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center', gap: 12 },
+  loadingText: { color: colors.muted, fontSize: 14 },
+  scrollContent: { flex: 1, paddingHorizontal: 20, paddingTop: 6, paddingBottom: 10, justifyContent: 'center' },
+  headerRow: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  backButton: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  backButtonPlaceholder: { width: 42, height: 42 },
+  secureBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 11, minHeight: 30, borderRadius: 15, backgroundColor: colors.softBlue },
+  secureText: { color: colors.primaryDark, fontSize: 12, fontWeight: '700' },
+  brandBlock: { alignItems: 'center', marginTop: 10, marginBottom: 12 },
+  logoHalo: { width: 54, height: 54, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.softBlue, marginBottom: 7 },
+  logo: { width: 40, height: 40 },
+  brand: { color: colors.ink, fontSize: 17, fontWeight: '900', letterSpacing: -0.3 },
+  card: { backgroundColor: colors.surface, borderRadius: 24, padding: 18, borderWidth: 1, borderColor: '#E7ECF5', shadowColor: '#17233F', shadowOpacity: 0.07, shadowRadius: 22, shadowOffset: { width: 0, height: 10 }, elevation: 3 },
+  eyebrow: { color: colors.primary, fontSize: 11, fontWeight: '800', letterSpacing: 1.1, marginBottom: 8 },
+  title: { color: colors.ink, fontSize: 24, lineHeight: 30, fontWeight: '900', letterSpacing: -0.6 },
+  subtitle: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 6, marginBottom: 13 },
+  fieldGroup: { marginTop: 10 },
+  nameRow: { flexDirection: 'row', gap: 9 },
+  nameField: { flex: 1, minWidth: 0 },
+  label: { color: colors.ink, fontSize: 13, fontWeight: '800', marginBottom: 7 },
+  inputShell: { minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: '#FBFCFF', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 13, gap: 8 },
+  input: { flex: 1, minHeight: 46, paddingVertical: 0, color: colors.ink, fontSize: 14 },
+  iconButton: { minWidth: 32, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  forgotLink: { alignSelf: 'flex-end', marginTop: 11, minHeight: 32, justifyContent: 'center' },
+  forgotText: { color: colors.primaryDark, fontSize: 13, fontWeight: '800' },
+  helperRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, marginTop: 12 },
+  helperText: { flex: 1, color: colors.muted, fontSize: 12, lineHeight: 17 },
+  error: { color: '#B12F40', fontSize: 13, lineHeight: 19, marginTop: 13 },
+  primaryButton: { minHeight: 50, borderRadius: 15, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 10, marginTop: 16, shadowColor: colors.primary, shadowOpacity: 0.2, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 3 },
+  primaryPressed: { opacity: 0.84 },
+  primaryText: { color: colors.white, fontSize: 15, fontWeight: '900' },
+  googleButton: { minHeight: 50, borderRadius: 15, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 10 },
+  googleMark: { color: '#4285F4', fontSize: 19, fontWeight: '900' },
+  googleText: { color: colors.ink, fontSize: 15, fontWeight: '800' },
+  dividerRow: { flexDirection: 'row', alignItems: 'center', gap: 11, marginVertical: 12 },
+  divider: { flex: 1, height: 1, backgroundColor: '#E9EDF5' },
+  dividerText: { color: colors.placeholder, fontSize: 12, fontWeight: '700' },
+  bottomPrompt: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 5, marginTop: 14 },
+  promptText: { color: colors.muted, fontSize: 13 },
+  promptLink: { color: colors.primaryDark, fontSize: 13, fontWeight: '900' },
+  footer: { color: colors.placeholder, fontSize: 10, lineHeight: 14, textAlign: 'center', marginTop: 10, paddingHorizontal: 16 },
+  pressed: { opacity: 0.7 },
+  disabled: { opacity: 0.58 },
+  successPanel: { alignItems: 'center', paddingVertical: 8 },
+  successIcon: { width: 62, height: 62, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E9F8F1', marginBottom: 17 },
+  secondaryButton: { minHeight: 48, borderRadius: 15, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, marginTop: 13, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  secondaryText: { color: colors.ink, fontSize: 14, fontWeight: '800' },
+});

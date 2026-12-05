@@ -35,7 +35,7 @@ Kelime Bulucu yeni kayıtlarda `start`/`end` alanlarına gerçek kesit aralığ�
 
 Node.js 24 veya üstü gerekir. Backend açılırken hesap, oturum, çalışma ve giriş günü tablolarını ekler; mevcut katalog verileri korunur.
 
-Uygulamada e-posta ve en az 8 karakter şifreyle hesap oluşturulur. Oturum anahtarı cihazın güvenli deposunda tutulur. Çalışma/istatistik/avatar API'leri kullanıcıyı Bearer oturumundan belirler; istemciden gelen kullanıcı kimliğine güvenmez. Şifreler scrypt ve ayrı tuzlarla saklanır. Giriş denemeleri sınırlandırılır. İnternete açılan sunucuda HTTPS kullanılmalıdır.
+Uygulamada e-posta ve en az 6 karakter şifreyle hesap oluşturulur. Oturum anahtarı cihazın güvenli deposunda tutulur. Çalışma/istatistik/avatar API'leri kullanıcıyı Bearer oturumundan belirler; istemciden gelen kullanıcı kimliğine güvenmez. Şifreler scrypt ve ayrı tuzlarla saklanır. Giriş denemeleri sınırlandırılır. İnternete açılan sunucuda HTTPS kullanılmalıdır.
 
 Profilim → Öğrenme istatistikleri: tarih, kategori ve ünite filtreleri, günlük süre grafiği, kategori/ünite süreleri ve çalışma takvimi. Ana sayfadaki altı gerçek güne dokunmak o günün istatistiklerini açar. Giriş günleri ve çalışma günleri ayrı ölçülür.
 

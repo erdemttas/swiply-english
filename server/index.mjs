@@ -7,12 +7,14 @@ import { authenticate, signIn, signOut, httpError } from './accounts.mjs';
 import { insertStudyEvents, getStudyStats } from './study-store.mjs';
 import { getEntitlement, publicBillingConfig, verifyGooglePurchase } from './subscriptions.mjs';
 import { signInWithGoogle } from './google-auth.mjs';
+import { requestPasswordReset, resetPassword } from './password-reset.mjs';
 import { dayKey } from '../src/studyMath.ts';
 
 const pool = createPool();
 await ensureSchema(pool);
 const port = Number(process.env.PORT || 3001);
 const attempts = new Map();
+const passwordResetAttempts = new Map();
 
 function send(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -34,15 +36,20 @@ const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
     if (url.pathname === '/health') return send(res, 200, { ok: true, app: 'swiply-english', r2: r2Configured(), database: true });
-    if (['/api/auth/login','/api/auth/register','/api/auth/google'].includes(url.pathname) && req.method === 'POST') {
+    if (['/api/auth/login','/api/auth/register','/api/auth/google','/api/auth/forgot-password','/api/auth/reset-password'].includes(url.pathname) && req.method === 'POST') {
       const address = req.socket.remoteAddress;
       const now = Date.now();
-      for (const [key,value] of attempts) if (value.until < now) attempts.delete(key);
-      const entry = attempts.get(address) || { count: 0, until: now + 900000 };
-      if (++entry.count > 30) throw httpError(429,'Çok fazla deneme. 15 dakika sonra tekrar dene.');
-      attempts.set(address, entry);
-      const body = await readBody(req,4096);
+      const isPasswordReset = url.pathname === '/api/auth/forgot-password' || url.pathname === '/api/auth/reset-password';
+      const rateMap = isPasswordReset ? passwordResetAttempts : attempts;
+      const limit = isPasswordReset ? 3 : 30;
+      for (const [key,value] of rateMap) if (value.until < now) rateMap.delete(key);
+      const entry = rateMap.get(address) || { count: 0, until: now + 900000 };
+      if (++entry.count > limit) throw httpError(429, isPasswordReset ? 'Çok fazla şifre yenileme isteği. 15 dakika sonra tekrar dene.' : 'Çok fazla deneme. 15 dakika sonra tekrar dene.');
+      rateMap.set(address, entry);
+      const body = await readBody(req, url.pathname.includes('reset-password') || url.pathname.includes('forgot-password') ? 8192 : 4096);
       if (url.pathname === '/api/auth/google') return send(res,200,await signInWithGoogle(pool,body.idToken));
+      if (url.pathname === '/api/auth/forgot-password') return send(res,200,await requestPasswordReset(pool,body.email));
+      if (url.pathname === '/api/auth/reset-password') return send(res,200,await resetPassword(pool,body.token,body.password));
       return send(res,200,await signIn(pool,body,url.pathname.endsWith('/register')));
     }
     if (url.pathname === '/api/auth/me' && req.method === 'GET') return send(res,200,{ user: await authenticate(pool,req) });
