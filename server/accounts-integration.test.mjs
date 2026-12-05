@@ -1,0 +1,38 @@
+import './env.mjs';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { createPool } from './db.mjs';
+
+test('Gerçek PostgreSQL: giriş, hesap izolasyonu, tekrarsız kayıt ve filtreleme', {timeout:45000}, async t=>{
+  const child=spawn(process.execPath,['server/index.mjs'],{cwd:fileURLToPath(new URL('../',import.meta.url)),env:{...process.env,PORT:'0',BIND_HOST:'127.0.0.1'},stdio:['ignore','pipe','pipe']});
+  const pool=createPool(),ids=[];
+  t.after(async()=>{child.kill();for(const id of ids)await pool.query('DELETE FROM app_users WHERE id=$1',[id]);await pool.end();});
+  const base=await new Promise((resolve,reject)=>{let output='';const timeout=setTimeout(()=>reject(new Error('Test sunucusu başlayamadı.')),15000);child.stdout.on('data',chunk=>{output+=chunk;const match=output.match(/http:\/\/127\.0\.0\.1:\d+/);if(match){clearTimeout(timeout);resolve(match[0]);}});child.once('exit',()=>{clearTimeout(timeout);reject(new Error('Test sunucusu kapandı.'));});});
+  const request=async(path,token,body)=>{const response=await fetch(base+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:body?JSON.stringify(body):undefined});return {status:response.status,data:await response.json()};};
+  const suffix=randomUUID();
+  const a=await request('/api/auth/register',null,{email:`test-a-${suffix}@example.com`,name:'Test A',password:'integration-pass-123'});assert.equal(a.status,200);ids.push(a.data.user.id);
+  const b=await request('/api/auth/register',null,{email:`test-b-${suffix}@example.com`,name:'Test B',password:'integration-pass-456'});assert.equal(b.status,200);ids.push(b.data.user.id);
+  assert.equal((await request('/api/statistics')).status,401);
+  assert.equal((await request('/api/profile/avatar',null,{profileId:a.data.user.id})).status,401);
+  assert.equal((await request('/api/auth/login',null,{email:a.data.user.email,password:'wrong-pass'})).status,401);
+  const login=await request('/api/auth/login',null,{email:a.data.user.email,password:'integration-pass-123'});assert.equal(login.data.user.id,a.data.user.id);
+  const start=Date.now()-60000;
+  const event={id:`integration-${suffix}`,start,end:start+20000,category:'a1-a2',unit:'1',word:'about',mode:'video'};
+  assert.equal((await request('/api/activity',a.data.token,{events:[event],userId:b.data.user.id})).status,200);
+  assert.equal((await request('/api/activity',a.data.token,{events:[event]})).status,200);
+  const sa=await request('/api/statistics',a.data.token);assert.equal(sa.data.totalMs,20000);assert.equal(sa.data.wordCount,1);assert.equal(sa.data.events.length,1);
+  const sb=await request(`/api/statistics?userId=${a.data.user.id}`,b.data.token);assert.equal(sb.data.totalMs,0);assert.equal(sb.data.events.length,0);
+  assert.equal((await request('/api/statistics?category=b1-b2',a.data.token)).data.totalMs,0);
+  assert.equal((await request('/api/statistics?from=2026-02-31',a.data.token)).status,400);
+  assert.equal((await request('/api/activity',a.data.token,{events:[{...event,id:'bad-duration',end:start+31000}]})).status,400);
+  assert.equal((await request('/api/auth/logout',login.data.token,{})).status,200);
+  assert.equal((await request('/api/auth/me',login.data.token)).status,401);
+  assert.equal((await request('/api/auth/me',b.data.token)).status,200);
+  const visits=await request('/api/visits',a.data.token,{days:['2026-11-29','2026-11-30']});assert.equal(visits.status,200);assert.deepEqual(visits.data.days,['2026-11-29','2026-11-30']);
+  assert.equal((await request('/api/visits',a.data.token,{days:['2026-11-29']})).data.days.length,2);
+  assert.equal((await request('/api/visits',b.data.token,{days:[]})).data.days.length,0);
+  assert.equal((await request('/api/visits',b.data.token,{days:['2026-02-31']})).status,400);
+});

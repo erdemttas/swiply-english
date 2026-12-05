@@ -1,0 +1,12 @@
+// Keep generated C++ object names below the Windows native tool path limit.
+allprojects { currentProject ->
+    currentProject.afterEvaluate {
+        def androidExtension = currentProject.extensions.findByName('android')
+        if (androidExtension != null) {
+            androidExtension.defaultConfig.externalNativeBuild.cmake.arguments.add('-DCMAKE_OBJECT_PATH_MAX=180')
+            androidExtension.defaultConfig.externalNativeBuild.cmake.arguments.add('-DCMAKE_JOB_POOLS=swiply=1')
+            androidExtension.defaultConfig.externalNativeBuild.cmake.arguments.add('-DCMAKE_JOB_POOL_COMPILE=swiply')
+            androidExtension.defaultConfig.externalNativeBuild.cmake.arguments.add('-DCMAKE_JOB_POOL_LINK=swiply')
+        }
+    }
+}
