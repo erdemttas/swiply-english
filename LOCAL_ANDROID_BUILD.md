@@ -32,8 +32,13 @@ Set-Location -LiteralPath 'C:\s\android'
 
 Bitince Gradle exit code 0'ı bekle; APK'da `assets/index.android.bundle` bulunduğunu ve `apksigner verify` ile imzayı kontrol et. Son release çalışması durdurulurken APK zaten üretilmişti; dosya ayrıca doğrulandı ve kullanıcı telefonda açtı. Bunu kaydedilmiş bir release `BUILD SUCCESSFUL` sonucu ile karıştırma.
 
-## Açık kalanlar
+## Güncel durum / açık kalanlar
 
-- API adresi `127.0.0.1:3001` olduğu için telefonda giriş çalışmadı. Canlı HTTPS backend adresini `EXPO_PUBLIC_API_URL` içine koyup yeniden paketlemek gerekiyor.
+- Backend artık `https://api.845321.xyz` adresinde çalışıyor. Yerel `.env` içindeki `EXPO_PUBLIC_API_URL` bu canlı adrese ayarlandı. `C:\s` build kopyasında release almadan önce aynı değerin bulunduğu `.env` dosyasını kontrol et.
 - Google düğmesi için OAuth kurulumu ve `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` eksik.
 - Mevcut release APK debug anahtarıyla imzalı; elle kurulum için kullanıldı. Play için upload key ve release AAB ayrıca hazırlanmalı.
+
+## Değişiklik notu
+
+- Backend-only değişiklikler (API kodu, PostgreSQL şeması/migration, R2 ayarları) için Android native build gerekmez; VPS güncellemesi ve servis restart yeterlidir.
+- Native bağımlılık, `app.json`, Expo config veya Android klasörü değişirse yukarıdaki kısa klasör/prebuild/release kuralları yeniden uygulanmalı ve yeni APK etkisi ayrıca kontrol edilmelidir.
