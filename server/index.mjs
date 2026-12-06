@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import './env.mjs';
 import { createPool, ensureSchema } from './db.mjs';
 import { syncCatalog } from './catalog-store.mjs';
-import { buildReelFeed, getUnitCatalog, listUnits, r2Configured, uploadProfileAvatar } from './r2.mjs';
+import { buildReelFeed, deleteProfileAvatar, getUnitCatalog, listUnits, r2Configured, uploadProfileAvatar } from './r2.mjs';
 import { authenticate, signIn, signOut, httpError } from './accounts.mjs';
 import { insertStudyEvents, getStudyStats } from './study-store.mjs';
 import { getEntitlement, publicBillingConfig, verifyGooglePurchase } from './subscriptions.mjs';
@@ -75,6 +75,7 @@ const server = createServer(async (req, res) => {
       const user = await authenticate(pool,req);
       const body = await readBody(req, 4096);
       if (body.confirmation !== 'DELETE') throw httpError(400, 'Hesap silme onayı geçersiz.');
+      await deleteProfileAvatar({ profileId: user.id });
       await pool.query('DELETE FROM app_users WHERE id=$1',[user.id]);
       return send(res,200,{ok:true,subscriptionNote:'Google Play aboneliği mağaza hesabından ayrıca iptal edilmelidir.'});
     }

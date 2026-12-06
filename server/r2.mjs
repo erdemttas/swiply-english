@@ -1,5 +1,5 @@
 import './env.mjs';
-import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 
 const config = {
   accountId: process.env.R2_ACCOUNT_ID,
@@ -15,16 +15,28 @@ const client = config.accountId && config.accessKeyId && config.secretAccessKey
   : null;
 
 export function r2Configured() { return Boolean(client && config.bucket && config.publicBaseUrl); }
+function r2StorageConfigured() { return Boolean(client && config.bucket); }
+function safeProfileId(profileId) { return String(profileId).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80); }
+export function profileAvatarKey(profileId) {
+  const safeId = safeProfileId(profileId);
+  return safeId ? `v1/profiles/${safeId}/avatar.jpg` : '';
+}
 function publicUrl(key) { return `${config.publicBaseUrl}/${key.split('/').map(encodeURIComponent).join('/')}`; }
 async function bodyText(body) { return body?.transformToString ? body.transformToString() : ''; }
 
 export async function uploadProfileAvatar({ profileId, base64, contentType = 'image/jpeg' }) {
   if (!r2Configured()) throw new Error('R2 ayarları eksik. .env dosyasını doldur.');
-  const safeProfileId = String(profileId).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80);
-  if (!safeProfileId || typeof base64 !== 'string' || base64.length < 100) throw new Error('Profil fotoğrafı verisi geçersiz.');
-  const key = `v1/profiles/${safeProfileId}/avatar.jpg`;
+  const key = profileAvatarKey(profileId);
+  if (!key || typeof base64 !== 'string' || base64.length < 100) throw new Error('Profil fotoğrafı verisi geçersiz.');
   await client.send(new PutObjectCommand({ Bucket: config.bucket, Key: key, Body: Buffer.from(base64, 'base64'), ContentType: contentType.startsWith('image/') ? contentType : 'image/jpeg', CacheControl: 'public, max-age=31536000' }));
   return { key, url: publicUrl(key) };
+}
+
+export async function deleteProfileAvatar({ profileId }) {
+  const key = profileAvatarKey(profileId);
+  if (!key || !r2StorageConfigured()) return { deleted: false, skipped: true };
+  await client.send(new DeleteObjectCommand({ Bucket: config.bucket, Key: key }));
+  return { deleted: true, key };
 }
 
 export async function getUnitCatalog(category = 'a1-a2', unit = '1') {
