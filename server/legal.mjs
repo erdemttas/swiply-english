@@ -5,15 +5,18 @@ export const PRIVACY_VERSION = String(process.env.LEGAL_PRIVACY_VERSION || '2026
 
 const value = (name, fallback) => String(process.env[name] || fallback).trim();
 const legal = {
-  entityName: value('LEGAL_ENTITY_NAME', '[Şirket / işletme adı eklenmeli]'),
+  entityName: value('LEGAL_ENTITY_NAME', 'Swiply English'),
   contactEmail: value('LEGAL_CONTACT_EMAIL', 'learnlikebaby.app@gmail.com'),
-  address: value('LEGAL_ADDRESS', '[tebligat / işletme adresi eklenmeli]'),
-  country: value('LEGAL_COUNTRY', '[ülke eklenmeli]'),
+  address: value('LEGAL_ADDRESS', ''),
+  country: value('LEGAL_COUNTRY', ''),
   minimumAge: value('LEGAL_MINIMUM_AGE', '13'),
 };
 
 const hasPlaceholder = Object.values(legal).some(item => item.includes('eklenmeli'));
 const esc = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+const contactLines = () => [legal.entityName, legal.address, legal.country].filter(Boolean).map(esc).join('<br>');
+const addressLine = () => legal.address ? `<br>Adres: ${esc(legal.address)}` : '';
+const countryLine = () => legal.country ? `<br>Ülke: ${esc(legal.country)}` : '';
 
 function layout(title, content) {
   const warning = hasPlaceholder
@@ -38,13 +41,13 @@ export function legalPage(kind) {
     <h2>7. Hizmet değişiklikleri ve erişilebilirlik</h2><p>İçerikleri, özellikleri, fiyatları veya teknik gereklilikleri güvenlik, bakım, mevzuat veya ürün geliştirme nedenleriyle değiştirebiliriz. Önemli değişiklikleri makul ölçüde uygulama veya iletişim kanalları üzerinden duyurmaya çalışırız. Planlı bakım ve üçüncü taraf altyapı kesintileri nedeniyle geçici erişim kesintileri olabilir.</p>
     <h2>8. Hesabın kapatılması ve veri silme</h2><p>Hesabınızı uygulama içindeki Profilim/Ayarlar bölümünden silebilirsiniz. Silme işlemi, hesabınıza bağlı verilerin veritabanından kaldırılmasını başlatır; Google Play aboneliği varsa mağazadaki aboneliğin ayrıca iptal edilmesi gerekir. Kötüye kullanım veya hukuki zorunluluk durumlarında hesabı askıya alabiliriz. Yasal olarak saklanması gereken veya anonimleştirilmiş veriler, ilgili yükümlülükler kapsamında tutulabilir.</p>
     <h2>9. Sorumluluğun sınırları</h2><p>Hizmeti makul özenle sunmaya çalışırız; ancak kesintisiz çalışma, içeriklerin her cihazda aynı görünmesi veya belirli bir öğrenme sonucunu garanti etmeyiz. Emredici tüketici ve kişisel veri mevzuatından doğan haklarınız saklıdır. Kanunen izin verilen ölçüde, dolaylı zararlar veya üçüncü taraf hizmetlerden kaynaklanan kesintiler bakımından sorumluluk sınırlamaları uygulanabilir.</p>
-    <h2>10. Uygulanacak hukuk ve iletişim</h2><p>Bu Koşulların uygulanacak hukuku ve yetkili merci, faaliyet gösterdiğimiz ülke ve yürürlükteki emredici tüketici kuralları dikkate alınarak belirlenir. Sorularınız için <a href="mailto:${esc(legal.contactEmail)}">${esc(legal.contactEmail)}</a> adresinden veya aşağıdaki adresten bize ulaşabilirsiniz:</p><p><strong>${esc(legal.entityName)}</strong><br>${esc(legal.address)}<br>${esc(legal.country)}</p>`);
+    <h2>10. Uygulanacak hukuk ve iletişim</h2><p>Bu Koşulların uygulanacak hukuku ve yetkili merci, faaliyet gösterdiğimiz ülke ve yürürlükteki emredici tüketici kuralları dikkate alınarak belirlenir. Sorularınız için <a href="mailto:${esc(legal.contactEmail)}">${esc(legal.contactEmail)}</a> adresinden bize ulaşabilirsiniz:</p><p><strong>${contactLines()}</strong></p>`);
 
   if (kind === 'delete') return layout('Hesap ve veri silme', `<h1>Hesap ve veri silme</h1><p>Swiply English hesabınızı uygulama içinden <strong>Profilim → Hesabımı ve verilerimi sil</strong> yoluyla silebilirsiniz. Bu işlem hesabı, öğrenme istatistiklerini, kaydedilen kelimeleri, giriş günlerini ve hesabınıza bağlı oturumları silmek üzere başlatır.</p><p>Uygulamaya erişemiyorsanız, hesapta kullanılan e-posta adresinden <a href="mailto:${esc(legal.contactEmail)}?subject=Swiply%20English%20hesap%20silme">${esc(legal.contactEmail)}</a> adresine “Swiply English hesap silme” konulu bir talep gönderin. Güvenlik amacıyla hesap sahipliğinizi doğruladıktan sonra işlem yapılır. Google Play aboneliği mağaza hesabından ayrıca iptal edilmelidir.</p><p>Silme ve saklama ayrıntıları için <a href="/privacy">Gizlilik Politikası</a> sayfasına bakın.</p>`);
 
   return layout('Gizlilik Politikası', `<h1>Gizlilik Politikası</h1><p class="meta">Son güncelleme: ${esc(PRIVACY_VERSION)}</p>
     <p>Bu politika, ${esc(legal.entityName)} tarafından sunulan Swiply English mobil uygulamasında ve bağlantılı hizmetlerde hangi kişisel verilerin işlendiğini açıklar. Bu metin, uygulamanın mevcut teknik akışına göre hazırlanmış bir teknik taslaktır; yayınlanmadan önce işletme bilgileri, hedef kullanıcı yaşı, hizmet sağlayıcı sözleşmeleri ve uygulanacak mevzuat bakımından yetkin bir hukukçu tarafından gözden geçirilmelidir.</p>
-    <h2>1. Veri sorumlusu ve iletişim</h2><p>Veri sorumlusu: <strong>${esc(legal.entityName)}</strong><br>Adres: ${esc(legal.address)}<br>Ülke: ${esc(legal.country)}<br>Gizlilik ve veri talepleri: <a href="mailto:${esc(legal.contactEmail)}">${esc(legal.contactEmail)}</a></p>
+    <h2>1. Veri sorumlusu ve iletişim</h2><p>Uygulama: <strong>${esc(legal.entityName)}</strong>${addressLine()}${countryLine()}<br>Gizlilik ve veri talepleri: <a href="mailto:${esc(legal.contactEmail)}">${esc(legal.contactEmail)}</a></p>
     <h2>2. İşlenen veri kategorileri</h2><table class="table"><thead><tr><th>Veri</th><th>Nasıl oluşur?</th><th>Amaç</th></tr></thead><tbody>
     <tr><td>E-posta, ad ve hesap kimliği</td><td>E-posta/şifre kaydı veya Google ile devam</td><td>Hesap açma, giriş, güvenlik ve destek</td></tr>
     <tr><td>Google hesap bilgileri</td><td>Google doğrulamasından gelen doğrulanmış e-posta, ad, profil görseli ve Google kullanıcı konusu</td><td>Google oturumunu oluşturma ve hesabı eşleştirme</td></tr>
@@ -63,7 +66,7 @@ export function legalPage(kind) {
     <h2>8. Hesap silme ve haklar</h2><p>Hesabınızı uygulama içinden silebilir veya <a href="/account-delete">hesap silme sayfasındaki</a> iletişim yöntemiyle talep gönderebilirsiniz. Silme, hesap, oturum, profil fotoğrafı, öğrenme etkinlikleri, giriş günleri ve abonelik ilişkisinin veritabanından kaldırılmasını başlatır; Swiply tarafından yüklenen profil fotoğrafı nesnesi de silme akışında R2 depolamasından kaldırılır. Google Play aboneliğinin mağaza tarafı ayrıca iptal edilmelidir. Yasal olarak saklanması zorunlu kayıtlar, anonim bilgiler ve güvenlik/uyuşmazlık kayıtları ilgili süre boyunca tutulabilir.</p><p>Uygulanabilir mevzuata göre erişim, düzeltme, silme, işlemeyi kısıtlama, itiraz, veri taşınabilirliği ve verilen onayı geri çekme haklarına sahip olabilirsiniz. Talebinizi <a href="mailto:${esc(legal.contactEmail)}">${esc(legal.contactEmail)}</a> adresine gönderin; güvenlik amacıyla kimlik veya hesap sahipliği doğrulaması istenebilir.</p>
     <h2>9. Çocukların verileri</h2><p>Hizmet ${esc(legal.minimumAge)} yaşın altındaki çocuklara yönelik değildir. Böyle bir kullanıcıdan yanlışlıkla veri toplandığını düşünüyorsanız lütfen ${esc(legal.contactEmail)} adresinden bildirin; doğrulama sonrasında gerekli inceleme ve silme işlemleri yapılır.</p>
     <h2>10. Politika değişiklikleri</h2><p>Yeni özellikler, sağlayıcılar veya mevzuat değişiklikleri nedeniyle bu politikayı güncelleyebiliriz. Yeni sürüm uygulama içindeki bağlantılarda ve bu sayfada yayınlanır. Kullanıcının yeni sürümü kabul etmesi gereken durumlarda giriş veya kayıt akışında açık onay istenir.</p>
-    <h2>11. İletişim</h2><p>Gizlilik soruları ve veri sahibi talepleri için: <a href="mailto:${esc(legal.contactEmail)}">${esc(legal.contactEmail)}</a><br><strong>${esc(legal.entityName)}</strong><br>${esc(legal.address)}<br>${esc(legal.country)}</p>`);
+    <h2>11. İletişim</h2><p>Gizlilik soruları ve veri sahibi talepleri için: <a href="mailto:${esc(legal.contactEmail)}">${esc(legal.contactEmail)}</a><br><strong>${contactLines()}</strong></p>`);
 }
 
 export function legalContactEmail() { return legal.contactEmail; }
