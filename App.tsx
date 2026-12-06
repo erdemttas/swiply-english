@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, Image, ImageBackground, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, BackHandler, Image, ImageBackground, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationBar } from 'expo-navigation-bar';
 import { SafeAreaProvider, SafeAreaView, initialWindowMetrics } from 'react-native-safe-area-context';
@@ -17,6 +18,7 @@ import StatisticsScreen, { formatDuration } from './src/StatisticsScreen';
 import { dayKey, shiftDay } from './src/studyMath';
 import ReadingSection from './src/ReadingSection';
 import SubscriptionCard from './src/SubscriptionCard';
+import { apiUrl } from './src/api';
 
 const colors = { ink: '#17233F', muted: '#6E7894', background: '#F5F7FF', surface: '#FFFFFF', primary: '#4F80F7', purple: '#6861E8', coral: '#FF806D', mint: '#61D9A1', yellow: '#FFD76A', line: '#E5E9F5' };
 const brandAssets = { hero: require('./assets/brand/home-hero.png'), avatar: require('./assets/brand/mascot-avatar.png'), a1: require('./assets/brand/category-a1-a2.png'), b1: require('./assets/brand/category-b1-b2.png'), c1: require('./assets/brand/category-c1-c2.png') };
@@ -105,13 +107,23 @@ function ProfileScreen({ onOpenStatistics, onBack, onOpenSavedWords, avatarUrl, 
   const summary=useStudySummary();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const openLegal = (path: '/privacy' | '/terms' | '/account-delete') => { void Linking.openURL(`${apiUrl()}${path}`).catch(() => Alert.alert('Açılamadı', 'Belge şu anda açılamadı. İnternet bağlantını kontrol et.')); };
+  const clearLocalUserData = async () => {
+    const userId = session.user.id;
+    await AsyncStorage.multiRemove([
+      `swiply.reel-actions.v1.${userId}`,
+      `swiply.playback-preferences.v1.${userId}`,
+      `swiply.study.v1.${userId}`,
+      `swiply.visit-days.v1.${userId}`,
+    ]);
+  };
   const subtitleLabel = preferences.subtitles === 'en' ? 'Sadece İngilizce' : preferences.subtitles === 'tr' ? 'Sadece Türkçe' : 'İngilizce + Türkçe';
   const layoutLabel = preferences.layout === 'fill' ? '9:16 · yanlardan kırpma' : 'Ortalanmış · bulanık arka plan';
   const deleteAccount = () => Alert.alert('Hesabı sil', 'Hesabın, istatistiklerin ve kayıtlı verilerin silinecek. Google Play aboneliği varsa mağaza hesabından ayrıca iptal etmen gerekir.', [
     { text: 'Vazgeç', style: 'cancel' },
     { text: 'Hesabı sil', style: 'destructive', onPress: () => { void (async () => {
       setDeleting(true);
-      try { await accountRequest('/api/account/delete', session.token, { confirmation: 'DELETE' }); await logout(); }
+      try { await accountRequest('/api/account/delete', session.token, { confirmation: 'DELETE' }); await clearLocalUserData().catch(() => {}); await logout(); }
       catch (error) { Alert.alert('Silinemedi', error instanceof Error ? error.message : 'Hesap şu anda silinemedi.'); }
       finally { setDeleting(false); }
     })(); } },
@@ -125,11 +137,23 @@ function ProfileScreen({ onOpenStatistics, onBack, onOpenSavedWords, avatarUrl, 
     <View style={screenStyles.optionGroup}><Pressable onPress={onOpenSavedWords} style={({ pressed }) => [screenStyles.optionRow, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="Kaydedilen kelimeleri aç"><View style={[screenStyles.optionIcon, { backgroundColor: '#EAF1FF' }]}><Ionicons name="bookmark-outline" size={20} color={colors.primary} /></View><View style={screenStyles.optionCopy}><Text style={screenStyles.optionTitle}>Kaydedilen kelimeler</Text><Text style={screenStyles.optionSubtitle}>Kategori ve üniteye göre filtrele</Text></View><Ionicons name="chevron-forward" size={19} color={colors.muted} /></Pressable><View style={screenStyles.optionDivider} /><Pressable onPress={onOpenStatistics} style={({ pressed }) => [screenStyles.optionRow, pressed && styles.pressed]} accessibilityRole="button"><View style={[screenStyles.optionIcon, { backgroundColor: '#FFF0E7' }]}><Ionicons name="stats-chart-outline" size={20} color={colors.coral} /></View><View style={screenStyles.optionCopy}><Text style={screenStyles.optionTitle}>Öğrenme istatistikleri</Text><Text style={screenStyles.optionSubtitle}>Gelişimini ve serilerini takip et</Text></View><Ionicons name="chevron-forward" size={19} color={colors.muted} /></Pressable></View>
     <Text style={screenStyles.groupTitle}>Ayarlar</Text>
     <View style={screenStyles.optionGroup}><Pressable onPress={() => setSettingsOpen(true)} disabled={!preferencesReady} style={({ pressed }) => [screenStyles.optionRow, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="Altyazı ve video ayarlarını aç"><View style={[screenStyles.optionIcon, { backgroundColor: '#EAF1FF' }]}><Ionicons name="options-outline" size={20} color={colors.primary} /></View><View style={screenStyles.optionCopy}><Text style={screenStyles.optionTitle}>Altyazı ve video görünümü</Text><Text style={screenStyles.optionSubtitle}>{subtitleLabel} · {layoutLabel}</Text></View><Ionicons name="chevron-forward" size={19} color={colors.muted} /></Pressable><View style={screenStyles.optionDivider} /><View style={screenStyles.optionRow}><View style={[screenStyles.optionIcon, { backgroundColor: '#E8F8EF' }]}><Ionicons name="notifications-outline" size={20} color="#3E9163" /></View><View style={screenStyles.optionCopy}><Text style={screenStyles.optionTitle}>Bildirimler</Text><Text style={screenStyles.optionSubtitle}>Günlük pratik hatırlatıcıları</Text></View><Ionicons name="chevron-forward" size={19} color={colors.muted} /></View></View>
+    <Text style={screenStyles.groupTitle}>Yasal ve gizlilik</Text>
+    <View style={screenStyles.optionGroup}>
+      <LegalRow icon="shield-checkmark-outline" title="Gizlilik Politikası" subtitle="Verilerinin nasıl işlendiğini gör" onPress={() => openLegal('/privacy')} />
+      <View style={screenStyles.optionDivider} />
+      <LegalRow icon="document-text-outline" title="Kullanım Koşulları" subtitle="Uygulama kullanım şartları" onPress={() => openLegal('/terms')} />
+      <View style={screenStyles.optionDivider} />
+      <LegalRow icon="trash-outline" title="Hesap ve veri silme" subtitle="Silme talebi ve açıklamalar" onPress={() => openLegal('/account-delete')} />
+    </View>
     <Text style={screenStyles.optionSubtitle}>{session.user.email}</Text>
     <Pressable onPress={()=>void logout()} accessibilityRole="button" style={screenStyles.optionRow}><Ionicons name="log-out-outline" color="#B94242" size={22}/><Text style={{color:"#B94242",fontWeight:"800"}}>Hesaptan çıkış yap</Text></Pressable>
     <Pressable onPress={deleteAccount} disabled={deleting} accessibilityRole="button" style={({ pressed }) => [screenStyles.deleteAccount, pressed && styles.pressed, deleting && { opacity: 0.55 }]}><Ionicons name="trash-outline" color="#B94242" size={19}/><Text style={screenStyles.deleteAccountText}>{deleting ? 'Hesap siliniyor…' : 'Hesabımı ve verilerimi sil'}</Text></Pressable>
     <PlaybackSettings visible={settingsOpen} preferences={preferences} onChange={updatePreferences} onClose={() => setSettingsOpen(false)} saveError={preferencesError} />
   </ScrollView>;
+}
+
+function LegalRow({ icon, title, subtitle, onPress }: { icon: keyof typeof Ionicons.glyphMap; title: string; subtitle: string; onPress: () => void }) {
+  return <Pressable onPress={onPress} style={({ pressed }) => [screenStyles.optionRow, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`${title} sayfasını aç`}><View style={[screenStyles.optionIcon, { backgroundColor: '#F0EEFF' }]}><Ionicons name={icon} size={20} color={colors.purple} /></View><View style={screenStyles.optionCopy}><Text style={screenStyles.optionTitle}>{title}</Text><Text style={screenStyles.optionSubtitle}>{subtitle}</Text></View><Ionicons name="chevron-forward" size={19} color={colors.muted} /></Pressable>;
 }
 
 function SavedWordsScreen({ onBack }: { onBack: () => void }) {

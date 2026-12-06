@@ -9,6 +9,7 @@ import { getEntitlement, publicBillingConfig, verifyGooglePurchase } from './sub
 import { signInWithGoogle } from './google-auth.mjs';
 import { requestPasswordReset, resetPassword, verifyPasswordResetCode } from './password-reset.mjs';
 import { dayKey } from '../src/studyMath.ts';
+import { legalPage } from './legal.mjs';
 
 const pool = createPool();
 await ensureSchema(pool);
@@ -18,6 +19,11 @@ const attempts = new Map();
 function send(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(body));
+}
+
+function sendHtml(res, status, body) {
+  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' });
+  res.end(body);
 }
 
 async function readBody(req, maxBytes = 2 * 1024 * 1024) {
@@ -34,6 +40,10 @@ async function readBody(req, maxBytes = 2 * 1024 * 1024) {
 const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
+    if (req.method === 'GET' && url.pathname === '/privacy') return sendHtml(res, 200, legalPage('privacy'));
+    if (req.method === 'GET' && url.pathname === '/privacy-policy') return sendHtml(res, 200, legalPage('privacy'));
+    if (req.method === 'GET' && url.pathname === '/terms') return sendHtml(res, 200, legalPage('terms'));
+    if (req.method === 'GET' && url.pathname === '/account-delete') return sendHtml(res, 200, legalPage('delete'));
     if (url.pathname === '/health') return send(res, 200, { ok: true, app: 'swiply-english', r2: r2Configured(), database: true });
     if (['/api/auth/login','/api/auth/register','/api/auth/google','/api/auth/forgot-password','/api/auth/verify-reset-code','/api/auth/reset-password'].includes(url.pathname) && req.method === 'POST') {
       const address = req.socket.remoteAddress;
@@ -43,7 +53,7 @@ const server = createServer(async (req, res) => {
       if (++entry.count > 30) throw httpError(429, 'Çok fazla deneme. 15 dakika sonra tekrar dene.');
       attempts.set(address, entry);
       const body = await readBody(req, url.pathname.includes('reset-password') || url.pathname.includes('forgot-password') ? 8192 : 4096);
-      if (url.pathname === '/api/auth/google') return send(res,200,await signInWithGoogle(pool,body.idToken));
+      if (url.pathname === '/api/auth/google') return send(res,200,await signInWithGoogle(pool,body.idToken,body));
       if (url.pathname === '/api/auth/forgot-password') return send(res,200,await requestPasswordReset(pool,body.email));
       if (url.pathname === '/api/auth/verify-reset-code') return send(res,200,await verifyPasswordResetCode(pool,body.token));
       if (url.pathname === '/api/auth/reset-password') return send(res,200,await resetPassword(pool,body.token,body.password));
@@ -116,7 +126,7 @@ const server = createServer(async (req, res) => {
     return send(res, 404, { error: 'Endpoint bulunamadı.' });
   } catch (error) {
     console.error('Backend:', error?.message || error);
-    return send(res, error.status || 500, { error: error.status ? error.message : 'Sunucu hatası. Lütfen tekrar dene.' });
+    return send(res, error.status || 500, { error: error.status ? error.message : 'Sunucu hatası. Lütfen tekrar dene.', ...(error.code ? { code: error.code } : {}) });
   }
 });
 

@@ -62,6 +62,19 @@ ALTER TABLE app_users ADD COLUMN IF NOT EXISTS google_subject TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS app_users_google_subject_idx
   ON app_users(google_subject) WHERE google_subject IS NOT NULL;
 
+-- Kullanıcı hangi sürümdeki koşulları ve gizlilik politikasını kabul ettiğini
+-- denetlenebilir biçimde tutar. Pazarlama izni bu tablodan ayrı tutulur.
+CREATE TABLE IF NOT EXISTS account_consents (
+  id BIGSERIAL PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+  terms_version TEXT NOT NULL,
+  privacy_version TEXT NOT NULL,
+  accepted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  source TEXT NOT NULL DEFAULT 'auth' CHECK (source IN ('auth','google','settings','migration'))
+);
+CREATE INDEX IF NOT EXISTS account_consents_user_version_idx
+  ON account_consents(user_id,terms_version,privacy_version,accepted_at DESC);
+
 CREATE TABLE IF NOT EXISTS app_sessions (
   token_hash TEXT PRIMARY KEY,
   user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,

@@ -1,12 +1,14 @@
-import { createContext, useContext, useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import {
   ActivityIndicator,
   BackHandler,
   Image,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -17,6 +19,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck, UserRound } from 'lucide-react-native';
 import { apiUrl } from './api';
 import { GoogleOneTapSignIn, isCancelledResponse, isSuccessResponse } from 'react-native-nitro-google-signin';
+import { Path, Svg } from 'react-native-svg';
 
 export type AccountUser = { id: string; name: string; email: string; avatar_url: string | null };
 type Session = { token: string; user: AccountUser };
@@ -129,21 +132,29 @@ function AuthForm({ onSuccess, initialError }: { onSuccess: (session: Session) =
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [resetDone, setResetDone] = useState(false);
+  const [acceptTerms, setAcceptTerms] = useState(false);
+  const [acceptPrivacy, setAcceptPrivacy] = useState(false);
+  const [consentRequired, setConsentRequired] = useState(false);
 
-  const switchMode = (next: AuthMode) => {
+  const openLegal = useCallback((path: '/terms' | '/privacy') => {
+    void Linking.openURL(`${apiUrl()}${path}`).catch(() => setError('Belge açılamadı. İnternet bağlantını kontrol et.'));
+  }, []);
+
+  const switchMode = useCallback((next: AuthMode) => {
     setMode(next);
     setError('');
     setForgotSent(false);
     setShowPassword(false);
     setResetDone(false);
+    setConsentRequired(false);
     if (next !== 'reset' && next !== 'verify') {
       setResetToken('');
       setNewPassword('');
       setConfirmPassword('');
     }
-  };
+  }, []);
 
-  const goBack = () => {
+  const goBack = useCallback(() => {
     if (mode === 'reset') {
       setMode('verify');
       setError('');
@@ -159,7 +170,7 @@ function AuthForm({ onSuccess, initialError }: { onSuccess: (session: Session) =
       return;
     }
     switchMode('login');
-  };
+  }, [mode, switchMode]);
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -168,14 +179,19 @@ function AuthForm({ onSuccess, initialError }: { onSuccess: (session: Session) =
       return true;
     });
     return () => subscription.remove();
-  }, [mode]);
+  }, [goBack, mode]);
 
   const submit = async () => {
+    if (mode === 'register' && (!acceptTerms || !acceptPrivacy)) {
+      setError('Devam etmek için Kullanım Koşulları ve Gizlilik Politikası onaylarını vermelisin.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
-      await onSuccess(await accountRequest(`/api/auth/${mode === 'register' ? 'register' : 'login'}`, undefined, { email, password, name: `${firstName} ${lastName}`.trim() }));
+      await onSuccess(await accountRequest(`/api/auth/${mode === 'register' ? 'register' : 'login'}`, undefined, { email, password, name: `${firstName} ${lastName}`.trim(), acceptTerms, acceptPrivacy }));
     } catch (e) {
+      if ((e as { status?: number }).status === 428) setConsentRequired(true);
       setError(e instanceof Error ? e.message : 'Bağlantı kurulamadı.');
     } finally {
       setBusy(false);
@@ -183,6 +199,10 @@ function AuthForm({ onSuccess, initialError }: { onSuccess: (session: Session) =
   };
 
   const submitGoogle = async () => {
+    if ((mode === 'register' || consentRequired) && (!acceptTerms || !acceptPrivacy)) {
+      setError('Google ile devam etmek için Kullanım Koşulları ve Gizlilik Politikası onaylarını vermelisin.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -191,8 +211,9 @@ function AuthForm({ onSuccess, initialError }: { onSuccess: (session: Session) =
       const response = await GoogleOneTapSignIn.presentExplicitSignIn();
       if (isCancelledResponse(response)) return;
       if (!isSuccessResponse(response) || !response.data.idToken) throw new Error('Google girişi tamamlanamadı.');
-      await onSuccess(await accountRequest('/api/auth/google', undefined, { idToken: response.data.idToken }));
+      await onSuccess(await accountRequest('/api/auth/google', undefined, { idToken: response.data.idToken, acceptTerms, acceptPrivacy }));
     } catch (e) {
+      if ((e as { status?: number }).status === 428) setConsentRequired(true);
       setError(e instanceof Error ? e.message : 'Google ile giriş yapılamadı.');
     } finally {
       setBusy(false);
@@ -264,7 +285,7 @@ function AuthForm({ onSuccess, initialError }: { onSuccess: (session: Session) =
   return (
     <SafeAreaView style={s.safeArea} edges={['top', 'bottom']}>
       <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={s.scrollContent}>
+        <ScrollView contentContainerStyle={s.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <View style={s.headerRow}>
             {mode !== 'login' ? (
               <Pressable accessibilityRole="button" accessibilityLabel="Geri dön" onPress={goBack} hitSlop={10} style={({ pressed }) => [s.backButton, pressed && s.pressed]}>
@@ -314,6 +335,7 @@ function AuthForm({ onSuccess, initialError }: { onSuccess: (session: Session) =
                 />
                 {mode === 'login' && <Pressable accessibilityRole="button" onPress={() => switchMode('forgot')} style={({ pressed }) => [s.forgotLink, pressed && s.pressed]}><Text style={s.forgotText}>Şifreni mi unuttun?</Text></Pressable>}
                 {mode === 'register' && <View style={s.helperRow}><CheckCircle2 size={16} color={colors.success} /><Text style={s.helperText}>En az 6 karakter kullan. Şifreni kimseyle paylaşma.</Text></View>}
+                {(mode === 'register' || consentRequired) && <ConsentNotice acceptTerms={acceptTerms} acceptPrivacy={acceptPrivacy} onToggleTerms={() => setAcceptTerms(value => !value)} onTogglePrivacy={() => setAcceptPrivacy(value => !value)} onOpenTerms={() => openLegal('/terms')} onOpenPrivacy={() => openLegal('/privacy')} />}
                 {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
 
                 <PrimaryButton label={mode === 'register' ? 'Hesap oluştur' : 'Giriş yap'} busy={busy} onPress={() => void submit()} />
@@ -327,11 +349,25 @@ function AuthForm({ onSuccess, initialError }: { onSuccess: (session: Session) =
               </>
             )}
           </View>
-          <Text style={s.footer}>Devam ederek Swiply English kullanım koşullarını kabul etmiş olursun.</Text>
-        </View>
+          <Text style={s.footer}>Kayıt ve ilk Google girişinde güncel Kullanım Koşulları ile Gizlilik Politikası için açık onay gerekir.</Text>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
+}
+
+function ConsentNotice({ acceptTerms, acceptPrivacy, onToggleTerms, onTogglePrivacy, onOpenTerms, onOpenPrivacy }: { acceptTerms: boolean; acceptPrivacy: boolean; onToggleTerms: () => void; onTogglePrivacy: () => void; onOpenTerms: () => void; onOpenPrivacy: () => void }) {
+  return <View style={s.consentBox}>
+    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: acceptTerms }} onPress={onToggleTerms} hitSlop={6} style={({ pressed }) => [s.checkboxRow, pressed && s.pressed]}>
+      <View style={[s.checkbox, acceptTerms && s.checkboxChecked]}>{acceptTerms ? <CheckCircle2 size={17} color={colors.white} strokeWidth={2.8} /> : null}</View>
+      <Text style={s.consentText}><Text onPress={onOpenTerms} style={s.consentLink}>Kullanım Koşulları</Text>&apos;nı okudum ve kabul ediyorum.</Text>
+    </Pressable>
+    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: acceptPrivacy }} onPress={onTogglePrivacy} hitSlop={6} style={({ pressed }) => [s.checkboxRow, pressed && s.pressed]}>
+      <View style={[s.checkbox, acceptPrivacy && s.checkboxChecked]}>{acceptPrivacy ? <CheckCircle2 size={17} color={colors.white} strokeWidth={2.8} /> : null}</View>
+      <Text style={s.consentText}><Text onPress={onOpenPrivacy} style={s.consentLink}>Gizlilik Politikası</Text>&apos;nı okudum ve kabul ediyorum.</Text>
+    </Pressable>
+    <Text style={s.consentHint}>Bu iki onay zorunludur. Pazarlama mesajları için ayrı bir onay alınmaz; mevcut sürümde pazarlama izni verilmez.</Text>
+  </View>;
 }
 
 function ForgotContent({ email, setEmail, busy, error, sent, onSubmit, onBack }: { email: string; setEmail: (value: string) => void; busy: boolean; error: string; sent: boolean; onSubmit: () => void; onBack: () => void }) {
@@ -363,13 +399,13 @@ function VerifyCodeContent({ code, setCode, busy, error, onSubmit, onBack, onExp
     }
     const timer = setTimeout(() => setSecondsLeft(value => value - 1), 1000);
     return () => clearTimeout(timer);
-  }, [secondsLeft]);
+  }, [onExpired, secondsLeft]);
   return <>
     <Text style={s.eyebrow}>KODU DOĞRULA</Text>
     <Text style={s.title}>Mailindeki kodu gir</Text>
     <Text style={s.subtitle}>Swiply English mailinde gelen 6 haneli kodu aşağıya yaz.</Text>
     <Field label="6 haneli kod" value={code} onChangeText={value => setCode(value.replace(/\D/g, '').slice(0, 6))} icon={Mail} keyboardType="number-pad" autoCapitalize="none" maxLength={6} />
-    <Text style={s.helperText}>Kodun geçerlilik süresi: {secondsLeft} saniye</Text>
+    <View style={s.codeTimer}><Text style={s.codeTimerText}>Kodun geçerlilik süresi: {secondsLeft} saniye</Text></View>
     {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
     <PrimaryButton label="Kodu doğrula" busy={busy} onPress={onSubmit} />
     <Pressable accessibilityRole="button" onPress={onBack} style={({ pressed }) => [s.secondaryButton, pressed && s.pressed]}><ArrowLeft size={18} color={colors.ink} /><Text style={s.secondaryText}>Giriş ekranına dön</Text></Pressable>
@@ -417,9 +453,18 @@ function PrimaryButton({ label, busy, onPress }: { label: string; busy: boolean;
 }
 
 function GoogleButton({ busy, onPress }: { busy: boolean; onPress: () => void }) {
-  return <Pressable disabled={busy} accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.googleButton, pressed && s.pressed, busy && s.disabled]}>
-    {busy ? <ActivityIndicator color={colors.ink} /> : <><Text style={s.googleMark}>G</Text><Text style={s.googleText}>Google ile devam et</Text></>}
+  return <Pressable disabled={busy} accessibilityRole="button" accessibilityLabel="Google ile devam et" onPress={onPress} style={({ pressed }) => [s.googleButton, pressed && s.pressed, busy && s.disabled]}>
+    {busy ? <ActivityIndicator color={colors.ink} /> : <><GoogleMark /><Text style={s.googleText}>Google ile devam et</Text></>}
   </Pressable>;
+}
+
+function GoogleMark() {
+  return <Svg width={20} height={20} viewBox="0 0 24 24" accessible={false} importantForAccessibility="no">
+    <Path fill="#4285F4" d="M21.35 12.1c0-.68-.06-1.36-.17-2H12v3.79h5.24a4.48 4.48 0 0 1-1.94 2.94v2.45h3.14c1.84-1.69 2.91-4.18 2.91-7.18z" />
+    <Path fill="#34A853" d="M12 21.78c2.63 0 4.84-.87 6.45-2.35l-3.14-2.45c-.87.58-1.98.92-3.31.92-2.54 0-4.69-1.72-5.46-4.03H3.3v2.53A9.75 9.75 0 0 0 12 21.78z" />
+    <Path fill="#FBBC05" d="M6.54 13.87A5.86 5.86 0 0 1 6.23 12c0-.65.11-1.28.31-1.87V7.6H3.3A9.75 9.75 0 0 0 2 12c0 1.57.38 3.05 1.3 4.4l3.24-2.53z" />
+    <Path fill="#EA4335" d="M12 6.13c1.43 0 2.71.49 3.72 1.45l2.79-2.79C16.83 3.22 14.62 2.22 12 2.22a9.75 9.75 0 0 0-8.7 5.38l3.24 2.53C7.31 7.85 9.46 6.13 12 6.13z" />
+  </Svg>;
 }
 
 function Divider() {
@@ -445,7 +490,7 @@ const s = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.background },
   loading: { flex: 1, backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center', gap: 12 },
   loadingText: { color: colors.muted, fontSize: 14 },
-  scrollContent: { flex: 1, paddingHorizontal: 20, paddingTop: Platform.OS === 'android' ? 18 : 6, paddingBottom: 10, justifyContent: 'center' },
+  scrollContent: { flexGrow: 1, paddingHorizontal: 20, paddingTop: Platform.OS === 'android' ? 18 : 6, paddingBottom: 10, justifyContent: 'center' },
   headerRow: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   backButton: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   backButtonPlaceholder: { width: 42, height: 42 },
@@ -470,13 +515,14 @@ const s = StyleSheet.create({
   forgotText: { color: colors.primaryDark, fontSize: 13, fontWeight: '800' },
   helperRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, marginTop: 12 },
   helperText: { flex: 1, color: colors.muted, fontSize: 12, lineHeight: 17 },
+  codeTimer: { marginTop: 9, alignSelf: 'stretch', alignItems: 'center' },
+  codeTimerText: { color: colors.primaryDark, fontSize: 13, lineHeight: 18, fontWeight: '800' },
   error: { color: '#B12F40', fontSize: 13, lineHeight: 19, marginTop: 13 },
   primaryButton: { minHeight: 50, borderRadius: 15, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 10, marginTop: 16, shadowColor: colors.primary, shadowOpacity: 0.2, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 3 },
   primaryPressed: { opacity: 0.84 },
   primaryText: { color: colors.white, fontSize: 15, fontWeight: '900' },
-  googleButton: { minHeight: 50, borderRadius: 15, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 10 },
-  googleMark: { color: '#4285F4', fontSize: 19, fontWeight: '900' },
-  googleText: { color: colors.ink, fontSize: 15, fontWeight: '800' },
+  googleButton: { minHeight: 56, borderRadius: 13, backgroundColor: '#E7E7E7', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 },
+  googleText: { color: '#202124', fontSize: 15, fontWeight: '500' },
   dividerRow: { flexDirection: 'row', alignItems: 'center', gap: 11, marginVertical: 12 },
   divider: { flex: 1, height: 1, backgroundColor: '#E9EDF5' },
   dividerText: { color: colors.placeholder, fontSize: 12, fontWeight: '700' },
@@ -484,6 +530,13 @@ const s = StyleSheet.create({
   promptText: { color: colors.muted, fontSize: 13 },
   promptLink: { color: colors.primaryDark, fontSize: 13, fontWeight: '900' },
   footer: { color: colors.placeholder, fontSize: 10, lineHeight: 14, textAlign: 'center', marginTop: 10, paddingHorizontal: 16 },
+  consentBox: { marginTop: 14, padding: 12, borderRadius: 14, backgroundColor: '#F7F9FF', borderWidth: 1, borderColor: '#DCE6FA', gap: 8 },
+  checkboxRow: { minHeight: 42, flexDirection: 'row', alignItems: 'flex-start', gap: 9 },
+  checkbox: { width: 24, height: 24, borderRadius: 7, borderWidth: 1.5, borderColor: '#AEBBD1', backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
+  checkboxChecked: { backgroundColor: colors.primary, borderColor: colors.primary },
+  consentText: { flex: 1, color: colors.ink, fontSize: 12, lineHeight: 18 },
+  consentLink: { color: colors.primaryDark, fontWeight: '900', textDecorationLine: 'underline' },
+  consentHint: { color: colors.muted, fontSize: 11, lineHeight: 16, marginLeft: 33 },
   pressed: { opacity: 0.7 },
   disabled: { opacity: 0.58 },
   successPanel: { alignItems: 'center', paddingVertical: 8 },

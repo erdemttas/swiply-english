@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID, scrypt, timingSafeEqual, createHash } from 'node:crypto';
 import { promisify } from 'node:util';
+import { requireCurrentConsentForExistingUser, recordConsent, requireConsent } from './consent.mjs';
 const derive = promisify(scrypt);
 const digest = token => createHash('sha256').update(token).digest('hex');
 export const httpError = (status, message) => Object.assign(new Error(message), { status });
@@ -26,17 +27,20 @@ export async function signIn(pool, body, register) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || typeof password !== 'string' || password.length < 6 || password.length > 128) throw httpError(400, 'Geçerli bir e-posta ve en az 6 karakter şifre gir.');
   let user;
   if (register) {
+    requireConsent(body);
     const name = String(body.name || '').trim().slice(0, 60);
     if (!name) throw httpError(400, 'Adını gir.');
     try {
       const result = await pool.query('INSERT INTO app_users(id,email,name,password_hash) VALUES($1,$2,$3,$4) RETURNING id,email,name,avatar_url', [randomUUID(), email, name, await hashPassword(password)]);
       user = result.rows[0];
+      await recordConsent(pool, user.id, 'auth');
     } catch (e) { if (e.code === '23505') throw httpError(409, 'Bu e-posta zaten kayıtlı. Giriş yap.'); throw e; }
   } else {
     const result = await pool.query('SELECT * FROM app_users WHERE email=$1', [email]);
     const found = result.rows[0];
     if (!found || typeof found.password_hash !== 'string' || !(await verifyPassword(password, found.password_hash))) throw httpError(401, 'E-posta veya şifre yanlış.');
     user = { id: found.id, email: found.email, name: found.name, avatar_url: found.avatar_url };
+    await requireCurrentConsentForExistingUser(pool, user, body, 'auth');
   }
   return createSession(pool, user);
 }

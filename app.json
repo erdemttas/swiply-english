@@ -10,17 +10,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/brand/app-icon.png",
-    "splash": {
-      "image": "./assets/brand/splash-screen.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#4F80F7"
-    },
     "userInterfaceStyle": "light",
-    "androidStatusBar": {
-      "backgroundColor": "#000000",
-      "barStyle": "light-content",
-      "translucent": false
-    },
     "ios": {
       "supportsTablet": true
     },
@@ -38,6 +28,27 @@
     "plugins": [
       "expo-video",
       "expo-secure-store",
+      [
+        "expo-status-bar",
+        {
+          "style": "light"
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#4F80F7",
+          "image": "./assets/brand/splash-screen.png",
+          "imageWidth": 200,
+          "resizeMode": "contain"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "microphonePermission": false
+        }
+      ],
       [
         "react-native-nitro-google-signin",
         {
