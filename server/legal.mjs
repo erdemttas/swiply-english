@@ -6,7 +6,7 @@ export const PRIVACY_VERSION = String(process.env.LEGAL_PRIVACY_VERSION || '2026
 const value = (name, fallback) => String(process.env[name] || fallback).trim();
 const legal = {
   entityName: value('LEGAL_ENTITY_NAME', '[Şirket / işletme adı eklenmeli]'),
-  contactEmail: value('LEGAL_CONTACT_EMAIL', '[destek e-postası eklenmeli]'),
+  contactEmail: value('LEGAL_CONTACT_EMAIL', 'learnlikebaby.app@gmail.com'),
   address: value('LEGAL_ADDRESS', '[tebligat / işletme adresi eklenmeli]'),
   country: value('LEGAL_COUNTRY', '[ülke eklenmeli]'),
   minimumAge: value('LEGAL_MINIMUM_AGE', '13'),
