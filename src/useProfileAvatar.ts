@@ -14,14 +14,15 @@ export function useProfileAvatar() {
     let alive = true;
     void AsyncStorage.getItem(avatarStorageKey).then(value => {
       if (alive && profileAvatars.some(avatar => avatar.key === value)) setSelectedAvatarKey(value);
-    });
+    }).catch(() => {});
     return () => { alive = false; };
   }, [avatarStorageKey]);
   const selectAvatar=useCallback(async(avatarKey: string)=>{
     if (!profileAvatars.some(avatar => avatar.key === avatarKey)) return;
     setError('');
-    await AsyncStorage.setItem(avatarStorageKey, avatarKey);
     setSelectedAvatarKey(avatarKey);
+    try { await AsyncStorage.setItem(avatarStorageKey, avatarKey); }
+    catch { setError('Avatar seçildi; cihazda kalıcı kaydedilemedi.'); }
   },[avatarStorageKey]);
   const pickPhoto=useCallback(async()=>{
     setError('');
@@ -33,7 +34,7 @@ export function useProfileAvatar() {
       if(asset.base64.length>7*1024*1024)throw new Error('Fotoğraf çok büyük. Daha küçük bir fotoğraf seç.');
       setUploading(true);
       const uploaded=await accountRequest('/api/profile/avatar',session.token,{base64:asset.base64,mimeType:'image/jpeg'});
-      await AsyncStorage.removeItem(avatarStorageKey);
+      await AsyncStorage.removeItem(avatarStorageKey).catch(() => {});
       setSelectedAvatarKey(null);
       await updateUser({...session.user,avatar_url:uploaded.url});
     } catch(e){setError(e instanceof Error?e.message:'Fotoğraf yüklenemedi.');}

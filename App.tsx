@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, Image, ImageBackground, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, BackHandler, FlatList, Image, ImageBackground, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ImageSourcePropType } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
@@ -132,7 +132,7 @@ function ProfileScreen({ onOpenStatistics, onBack, onOpenSavedWords, avatarSourc
     })(); } },
   ]);
   const chooseAvatar = async (key: string) => { await onSelectAvatar(key); setAvatarPickerOpen(false); };
-  const choosePhoto = () => { setAvatarPickerOpen(false); void onPickPhoto(); };
+  const choosePhoto = () => { setAvatarPickerOpen(false); setTimeout(() => void onPickPhoto(), 180); };
   return <ScrollView style={screenStyles.screen} contentContainerStyle={screenStyles.screenContent} showsVerticalScrollIndicator={false}>
     <ScreenHeader title="Profilim" onBack={onBack} />
     <View style={screenStyles.profileHero}><Pressable onPress={() => setAvatarPickerOpen(true)} disabled={avatarUploading} style={({ pressed }) => [screenStyles.avatarPicker, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="Profil avatarını değiştir"><Image source={avatarSource} style={screenStyles.profileAvatar} /><View style={screenStyles.cameraBadge}><Ionicons name={avatarUploading ? 'cloud-upload-outline' : 'camera-outline'} size={17} color={colors.ink} /></View></Pressable><Text style={screenStyles.profileName}>{session.user.name}</Text><Text style={screenStyles.profileEmail}>{session.user.email}</Text><Text style={screenStyles.profileCaption}>{avatarUploading ? 'Profil fotoğrafı yükleniyor…' : 'Avatarı değiştirmek için dokun.'}</Text>{avatarError ? <Text style={screenStyles.profileError}>{avatarError}</Text> : null}</View>
@@ -169,9 +169,7 @@ function AvatarPickerModal({ visible, selectedKey, uploading, onClose, onSelectA
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Avatar seçimini kapat" />
       <SafeAreaView edges={['bottom']} style={screenStyles.avatarModalCard}>
         <View style={screenStyles.avatarModalHeader}><Pressable onPress={onClose} style={screenStyles.avatarModalClose} accessibilityRole="button" accessibilityLabel="Avatar seçimini kapat"><Ionicons name="close" size={23} color={colors.ink} /></Pressable></View>
-        <ScrollView horizontal pagingEnabled snapToInterval={282} disableIntervalMomentum decelerationRate="fast" showsHorizontalScrollIndicator={false} contentContainerStyle={screenStyles.avatarCarousel}>
-          {profileAvatars.map(avatar => <Pressable key={avatar.key} onPress={() => void onSelectAvatar(avatar.key)} style={({ pressed }) => [screenStyles.avatarOption, avatar.key === selectedKey && screenStyles.selectedAvatarOption, pressed && styles.pressed]} accessibilityRole="button" accessibilityState={{ selected: avatar.key === selectedKey }} accessibilityLabel={avatar.label + ' avatarını seç'}><View style={screenStyles.avatarImageFrame}><Image source={avatar.source} style={screenStyles.avatarOptionImage} />{avatar.key === selectedKey ? <View style={screenStyles.avatarSelectedBadge}><Ionicons name="checkmark" size={14} color="#FFFFFF" /></View> : null}</View></Pressable>)}
-        </ScrollView>
+        <FlatList data={profileAvatars} horizontal pagingEnabled snapToInterval={282} disableIntervalMomentum decelerationRate="fast" showsHorizontalScrollIndicator={false} contentContainerStyle={screenStyles.avatarCarousel} initialNumToRender={1} maxToRenderPerBatch={2} windowSize={3} removeClippedSubviews renderItem={({ item: avatar }) => <Pressable onPress={() => void onSelectAvatar(avatar.key)} style={({ pressed }) => [screenStyles.avatarOption, avatar.key === selectedKey && screenStyles.selectedAvatarOption, pressed && styles.pressed]} accessibilityRole="button" accessibilityState={{ selected: avatar.key === selectedKey }} accessibilityLabel={avatar.label + ' avatarını seç'}><View style={screenStyles.avatarImageFrame}><Image source={avatar.source} resizeMethod="resize" resizeMode="cover" style={screenStyles.avatarOptionImage} />{avatar.key === selectedKey ? <View style={screenStyles.avatarSelectedBadge}><Ionicons name="checkmark" size={14} color="#FFFFFF" /></View> : null}</View></Pressable>} keyExtractor={avatar => avatar.key} getItemLayout={(_, index) => ({ length: 282, offset: 282 * index, index })} />
         <Pressable onPress={onPickPhoto} disabled={uploading} style={({ pressed }) => [screenStyles.photoUploadButton, pressed && styles.pressed, uploading && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel="Kendi fotoğrafını yükle"><Ionicons name={uploading ? 'cloud-upload-outline' : 'image-outline'} size={20} color={colors.ink} /><Text style={screenStyles.photoUploadText}>{uploading ? 'Fotoğraf yükleniyor…' : 'Kendi fotoğrafımı yükle'}</Text></Pressable>
       </SafeAreaView>
     </View>
