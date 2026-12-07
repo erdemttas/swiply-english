@@ -8,6 +8,7 @@ import { insertStudyEvents, getStudyStats } from './study-store.mjs';
 import { getEntitlement, publicBillingConfig, verifyGooglePurchase } from './subscriptions.mjs';
 import { signInWithGoogle } from './google-auth.mjs';
 import { requestPasswordReset, resetPassword, verifyPasswordResetCode } from './password-reset.mjs';
+import { getReelActionStats, reelActionKey, setReelAction } from './reel-actions.mjs';
 import { dayKey } from '../src/studyMath.ts';
 import { legalPage } from './legal.mjs';
 
@@ -106,6 +107,15 @@ const server = createServer(async (req, res) => {
       await pool.query('UPDATE app_users SET avatar_url=$1 WHERE id=$2',[result.url,user.id]);
       return send(res, 200, result);
     }
+    if (url.pathname === '/api/reel-actions' && req.method === 'GET') {
+      const user = await authenticate(pool, req);
+      const keys = url.searchParams.getAll('key');
+      return send(res, 200, { actions: await getReelActionStats(pool, keys, user.id) });
+    }
+    if (url.pathname === '/api/reel-actions' && req.method === 'POST') {
+      const user = await authenticate(pool, req);
+      return send(res, 200, { action: await setReelAction(pool, user.id, await readBody(req, 4096)) });
+    }
     if (url.pathname === '/api/reels' && req.method === 'GET') {
       const category = url.searchParams.get('category') || 'a1-a2';
       if (!['a1-a2', 'b1-b2', 'c1-c2'].includes(category)) return send(res, 400, { error: 'Geçersiz kategori.' });
@@ -116,7 +126,16 @@ const server = createServer(async (req, res) => {
       const position = units.findIndex(item => item.unit === unit);
       if (position < 0) return send(res, 404, { error: 'Bu ünite henüz bulunmuyor.' });
       const catalog = await getUnitCatalog(category, unit);
-      return send(res, 200, { category, unit, wordCount: catalog.words.length, reels: buildReelFeed(catalog), nextUnit: units[position + 1]?.unit || null });
+      const feed = buildReelFeed(catalog);
+      const keys = feed.map(item => reelActionKey({ category, unit: item.unit, word: item.word, id: item.id }));
+      const actionStats = await getReelActionStats(pool, keys);
+      return send(res, 200, {
+        category,
+        unit,
+        wordCount: catalog.words.length,
+        reels: feed.map(item => ({ ...item, ...actionStats[reelActionKey({ category, unit: item.unit, word: item.word, id: item.id })] })),
+        nextUnit: units[position + 1]?.unit || null,
+      });
     }
     if (url.pathname === '/api/sync' && req.method === 'POST') {
       if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)) return send(res, 403, { error: 'Bu işlem yalnızca sunucuda yapılabilir.' });

@@ -14,6 +14,8 @@ export type Reel = {
   captionOffset?: number;
   unit?: string;
   examples?: { en: string; tr: string }[];
+  likeCount?: number;
+  saveCount?: number;
   variants?: Reel[];
 };
 

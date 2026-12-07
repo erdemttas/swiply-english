@@ -87,7 +87,8 @@ const styles = StyleSheet.create({
   error: { flex: 1, padding: 12, justifyContent: 'center', gap: 8 },
   text: { color: '#FFF', textAlign: 'center', fontSize: 16 },
   button: { minHeight: 48, justifyContent: 'center', backgroundColor: '#26364B', borderRadius: 12, paddingHorizontal: 12 },
-  subtitles: { position: 'absolute', zIndex: 2, left: 16, right: 16, bottom: 120, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.8)', gap: 6 },
+  // Keep subtitles above the reel gradient and the target-word caption.
+  subtitles: { position: 'absolute', zIndex: 6, elevation: 6, left: 16, right: 16, bottom: 120, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.8)', gap: 6 },
   english: { color: 'white', textAlign: 'center', fontSize: 20, fontWeight: '700', lineHeight: 28 },
   turkish: { color: '#A9EDC1', textAlign: 'center', fontSize: 18, fontWeight: '600', lineHeight: 25 }, target: { color: '#FFD400' },
 });

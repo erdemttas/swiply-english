@@ -20,7 +20,7 @@ export default function ReelsScreen({ category, onBack, preferences, preferences
   const [height, setHeight] = useState(0);
   const [index, setIndex] = useState(0);
   const [refresh, setRefresh] = useState(0);
-  const { reactions, toggle, ready: actionsReady } = useReelActions();
+  const { reactions, stats, toggle, refresh: refreshActions, ready: actionsReady } = useReelActions();
   const request = useRef<AbortController | null>(null);
   const busy = useRef(false);
   const list = useRef<FlatList<Reel>>(null);
@@ -44,6 +44,11 @@ export default function ReelsScreen({ category, onBack, preferences, preferences
     });
     return () => controller.abort();
   }, [category, refresh]);
+
+  useEffect(() => {
+    if (!actionsReady || !reels.length) return;
+    void refreshActions(reels.flatMap(item => (item.variants?.length ? item.variants : [item]).map(candidate => reelActionKey(category, candidate)))).catch(() => {});
+  }, [actionsReady, category, reels, refreshActions]);
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => { onBack(); return true; });
@@ -114,12 +119,17 @@ export default function ReelsScreen({ category, onBack, preferences, preferences
           const target = swipeTarget(index, reels.length, action === 'increment' ? -24 : 24, 0);
           list.current?.scrollToOffset({ offset: target * height, animated: true });
         }} renderItem={({ item, index: itemIndex }) => {
-          const reactionKey = (candidate: Reel) => `${category}:${candidate.unit}:${candidate.word}:${candidate.id}`;
-          return <ReelItem category={category} reel={item} active={index === itemIndex} height={height} preferences={preferences} liked={candidate => !!reactions[reactionKey(candidate)]?.liked} saved={candidate => !!reactions[reactionKey(candidate)]?.saved} actionsReady={actionsReady} onLike={candidate => toggle(reactionKey(candidate), 'liked')} onSave={candidate => toggle(reactionKey(candidate), 'saved', { id: candidate.id, word: candidate.word, turkish: candidate.turkish, type: candidate.type, category, unit: String(candidate.unit || '1'), examples: candidate.examples })} />;
+           const reactionKey = (candidate: Reel) => reelActionKey(category, candidate);
+           const actionStats = (candidate: Reel) => stats[reactionKey(candidate)] || { likeCount: candidate.likeCount || 0, saveCount: candidate.saveCount || 0 };
+           return <ReelItem category={category} reel={item} active={index === itemIndex} height={height} preferences={preferences} liked={candidate => !!reactions[reactionKey(candidate)]?.liked} saved={candidate => !!reactions[reactionKey(candidate)]?.saved} likeCount={candidate => actionStats(candidate).likeCount} saveCount={candidate => actionStats(candidate).saveCount} actionsReady={actionsReady} onLike={candidate => { const counts = actionStats(candidate); toggle(reactionKey(candidate), 'liked', undefined, counts); }} onSave={candidate => { const counts = actionStats(candidate); toggle(reactionKey(candidate), 'saved', { id: candidate.id, word: candidate.word, turkish: candidate.turkish, type: candidate.type, category, unit: String(candidate.unit || '1'), examples: candidate.examples }, counts); }} />;
         }} getItemLayout={(_, itemIndex) => ({ length: height, offset: height * itemIndex, index: itemIndex })} onViewableItemsChanged={onViewableItemsChanged} viewabilityConfig={viewabilityConfig} windowSize={3} initialNumToRender={1} maxToRenderPerBatch={2} onEndReached={() => { if (!error) void loadNext(); }} onEndReachedThreshold={1} />
       </> : null}
     </View>
   </View>;
+}
+
+function reelActionKey(category: string, reel: Reel) {
+  return `${category}:${reel.unit || '1'}:${reel.word}:${reel.id}`;
 }
 
 function groupReels(items: Reel[]) {
@@ -136,7 +146,7 @@ function groupReels(items: Reel[]) {
   return grouped;
 }
 
-function ReelItem({ category, reel, active, height, preferences, liked, saved, actionsReady, onLike, onSave }: { category:string; reel: Reel; active: boolean; height: number; preferences: PlaybackPreferences; liked: (candidate: Reel) => boolean; saved: (candidate: Reel) => boolean; actionsReady: boolean; onLike: (candidate: Reel) => void; onSave: (candidate: Reel) => void }) {
+function ReelItem({ category, reel, active, height, preferences, liked, saved, likeCount, saveCount, actionsReady, onLike, onSave }: { category:string; reel: Reel; active: boolean; height: number; preferences: PlaybackPreferences; liked: (candidate: Reel) => boolean; saved: (candidate: Reel) => boolean; likeCount: (candidate: Reel) => number; saveCount: (candidate: Reel) => number; actionsReady: boolean; onLike: (candidate: Reel) => void; onSave: (candidate: Reel) => void }) {
   const [flipped, setFlipped] = useState(false);
   const [width, setWidth] = useState(0);
   const variants = useMemo(() => reel.variants?.length ? reel.variants : [reel], [reel]);
@@ -211,8 +221,8 @@ function ReelItem({ category, reel, active, height, preferences, liked, saved, a
         <ReelFrame category={category} reel={item} active={active && Math.abs(itemIndex - variantIndex) <= 1} playing={active && itemIndex === variantIndex} flipped={flipped && itemIndex === variantIndex} preferences={preferences} />
     <View pointerEvents="box-none" style={styles.socialActions}>
       {variants.length > 1 && <View style={styles.variantIndicator} accessibilityLabel={`Video ${itemIndex + 1} / ${variants.length}`}><Ionicons name="layers-outline" size={17} color="white" /><Text style={styles.variantCount}>{itemIndex + 1}/{variants.length}</Text></View>}
-      <Pressable onPress={() => onLike(item)} disabled={!actionsReady} style={({ pressed }) => [styles.socialButton, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={liked(item) ? 'Beğeniyi kaldır' : 'Beğen'} accessibilityState={{ selected: liked(item), disabled: !actionsReady }}><Ionicons name={liked(item) ? 'heart' : 'heart-outline'} size={30} color={liked(item) ? '#FF607E' : 'white'} /><Text style={styles.actionLabel}>Beğen</Text></Pressable>
-      <Pressable onPress={() => onSave(item)} disabled={!actionsReady} style={({ pressed }) => [styles.socialButton, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={saved(item) ? 'Kaydı kaldır' : 'Kaydet'} accessibilityState={{ selected: saved(item), disabled: !actionsReady }}><Ionicons name={saved(item) ? 'bookmark' : 'bookmark-outline'} size={28} color={saved(item) ? '#70D99A' : 'white'} /><Text style={styles.actionLabel}>{saved(item) ? 'Kayıtlı' : 'Kaydet'}</Text></Pressable>
+      <Pressable onPress={() => onLike(item)} disabled={!actionsReady} style={({ pressed }) => [styles.socialButton, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`${liked(item) ? 'Beğeniyi kaldır' : 'Beğen'}, ${likeCount(item)} kişi`} accessibilityState={{ selected: liked(item), disabled: !actionsReady }}><Ionicons name={liked(item) ? 'heart' : 'heart-outline'} size={30} color={liked(item) ? '#FF607E' : 'white'} /><Text style={styles.actionLabel}>Beğen</Text><Text style={styles.actionCount}>{likeCount(item)} kişi</Text></Pressable>
+      <Pressable onPress={() => onSave(item)} disabled={!actionsReady} style={({ pressed }) => [styles.socialButton, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`${saved(item) ? 'Kaydı kaldır' : 'Kaydet'}, ${saveCount(item)} kişi`} accessibilityState={{ selected: saved(item), disabled: !actionsReady }}><Ionicons name={saved(item) ? 'bookmark' : 'bookmark-outline'} size={28} color={saved(item) ? '#70D99A' : 'white'} /><Text style={styles.actionLabel}>{saved(item) ? 'Kayıtlı' : 'Kaydet'}</Text><Text style={styles.actionCount}>{saveCount(item)} kişi</Text></Pressable>
       <Pressable onPress={() => setFlipped(value => !value)} style={({ pressed }) => [styles.socialButton, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={flipped ? 'Videoya dön' : 'Türkçe anlam ve örnekleri göster'} accessibilityState={{ expanded: flipped }}><Ionicons name={flipped ? 'play-circle-outline' : 'sync-outline'} size={30} color="white" /><Text style={styles.actionLabel}>{flipped ? 'Ön yüz' : 'Arka yüz'}</Text></Pressable>
     </View>
       </View>}
@@ -259,7 +269,7 @@ const styles = StyleSheet.create({
   variantIndicator: { minWidth: 52, minHeight: 34, borderRadius: 17, backgroundColor: 'rgba(0,0,0,0.5)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3 },
   variantCount: { color: 'white', fontSize: 12, fontWeight: '800' },
   socialButton: { minWidth: 60, minHeight: 60, alignItems: 'center', justifyContent: 'center', gap: 4 },
-  actionLabel: { color: 'white', fontSize: 12, fontWeight: '600' }, pressed: { opacity: 0.65 },
+  actionLabel: { color: 'white', fontSize: 12, fontWeight: '600' }, actionCount: { color: 'rgba(255,255,255,0.82)', fontSize: 10, fontWeight: '600', textAlign: 'center' }, pressed: { opacity: 0.65 },
   back: { ...StyleSheet.absoluteFill, backgroundColor: '#121626' },
   backContent: { flexGrow: 1, justifyContent: 'center', paddingVertical: 28, paddingLeft: 24, paddingRight: 86, paddingBottom: 80 },
   backLabel: { color: '#B2BACD', fontSize: 12, letterSpacing: 1.5, marginBottom: 16 },

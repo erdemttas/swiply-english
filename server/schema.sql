@@ -107,6 +107,16 @@ CREATE TABLE IF NOT EXISTS account_visit_days (
   PRIMARY KEY(user_id,local_day)
 );
 
+-- Public reel reactions: one like and one save per user and reel.
+CREATE TABLE IF NOT EXISTS reel_actions (
+  user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+  reel_key TEXT NOT NULL,
+  action TEXT NOT NULL CHECK (action IN ('liked','saved')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (user_id, reel_key, action)
+);
+CREATE INDEX IF NOT EXISTS reel_actions_key_action_idx ON reel_actions(reel_key, action);
+
 -- Google Play abonelikleri yalnızca backend doğrulamasından sonra erişim verir.
 -- purchase_token_hash, ham satın alma token'ını veritabanında tutmadan tekrar
 -- işleme ve aynı satın almanın birden fazla hesaba bağlanmasını engeller.
