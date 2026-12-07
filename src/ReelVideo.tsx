@@ -19,7 +19,7 @@ export default function ReelVideo({ category, reel, suspended, preferences }: { 
   const [captionData, setCaptionData] = useState<{ url: string; cues: CaptionCue[] }>();
   const [size, setSize] = useState({ width: 0, height: 0 });
   const active = !suspended && foreground;
-  const initialActive = useRef(active).current;
+  const [initialActive] = useState(active);
   const origin = `https://${applicationId || 'host.exp.exponent'}`;
   const start = Math.max(0, Number(reel.start) || 0);
   const end = Number(reel.end) > start ? Number(reel.end) : undefined;

@@ -43,6 +43,31 @@ export async function uploadProfileAvatar(profileId: string, base64: string, mim
 
 export type ReelPage = { reels: Reel[]; unit: string; nextUnit: string | null; wordCount: number };
 
+export async function loadReelUnits(category: string, signal?: AbortSignal): Promise<string[]> {
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  signal?.addEventListener('abort', cancel, { once: true });
+  if (signal?.aborted) controller.abort();
+  const timer = setTimeout(cancel, 20000);
+  try {
+    const response = await fetch(`${apiUrl()}/api/units`, { signal: controller.signal });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Üniteler yüklenemedi.');
+    if (!Array.isArray(data.units)) throw new Error('Ünite listesi alınamadı.');
+    const units = data.units.flatMap((item: { category?: unknown; unit?: unknown } | null) =>
+      item?.category === category && ['string', 'number'].includes(typeof item.unit) && String(item.unit).trim()
+        ? [String(item.unit)] : []);
+    return [...new Set<string>(units)].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    if (controller.signal.aborted) throw new Error('Ünite listesi zaman aşımına uğradı. Tekrar dene.');
+    throw error instanceof Error && error.message !== 'Network request failed' ? error : new Error('Üniteler yüklenemedi. Bağlantını kontrol edip tekrar dene.');
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', cancel);
+  }
+}
+
 export async function loadReelPage(category: string, unit?: string, signal?: AbortSignal): Promise<ReelPage> {
   const controller = new AbortController();
   const cancel = () => controller.abort();
