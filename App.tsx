@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, Image, ImageBackground, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, BackHandler, Image, ImageBackground, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { ImageSourcePropType } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationBar } from 'expo-navigation-bar';
@@ -12,6 +13,7 @@ import { usePlaybackPreferences } from './src/usePlaybackPreferences';
 import type { PlaybackPreferences } from './src/playbackPreferences';
 import { useReelActions, type SavedWord } from './src/useReelActions';
 import { useProfileAvatar } from './src/useProfileAvatar';
+import { profileAvatars } from './src/profileAvatars';
 import AccountProvider, { accountRequest, useAccount } from './src/Account';
 import { StudyProvider, useStudySummary, timeZone } from './src/Study';
 import StatisticsScreen, { formatDuration } from './src/StatisticsScreen';
@@ -21,7 +23,7 @@ import SubscriptionCard from './src/SubscriptionCard';
 import { apiUrl } from './src/api';
 
 const colors = { ink: '#17233F', muted: '#6E7894', background: '#F5F7FF', surface: '#FFFFFF', primary: '#4F80F7', purple: '#6861E8', coral: '#FF806D', mint: '#61D9A1', yellow: '#FFD76A', line: '#E5E9F5' };
-const brandAssets = { hero: require('./assets/brand/home-hero.png'), avatar: require('./assets/brand/mascot-avatar.png'), a1: require('./assets/brand/category-a1-a2.png'), b1: require('./assets/brand/category-b1-b2.png'), c1: require('./assets/brand/category-c1-c2.png') };
+const brandAssets = { hero: require('./assets/brand/home-hero.png'), a1: require('./assets/brand/category-a1-a2.png'), b1: require('./assets/brand/category-b1-b2.png'), c1: require('./assets/brand/category-c1-c2.png') };
 
 type Screen = 'home' | 'reels' | 'profile' | 'saved' | 'statistics';
 type Category = 'a1-a2' | 'b1-b2' | 'c1-c2';
@@ -37,7 +39,7 @@ export default function App() {
   return <SafeAreaProvider initialMetrics={initialWindowMetrics}>
     <SafeAreaView style={styles.safe} edges={['top', 'right', 'bottom', 'left']}>
       <StatusBar style="light" hidden={false} />
-      <NavigationBar style="light" hidden={false} />
+      <NavigationBar style={screen === 'reels' ? 'light' : 'dark'} hidden={false} />
       <AccountProvider><StudyProvider><AppContent screen={screen} setScreen={setScreen}/></StudyProvider></AccountProvider>
     </SafeAreaView>
   </SafeAreaProvider>;
@@ -49,7 +51,7 @@ function AppContent({ screen, setScreen }: { screen: Screen; setScreen: (screen:
   const openStatistics = (day?:string) => {setStatisticsDay(day);setStatisticsOrigin(screen==='profile'?'profile':'home');setScreen('statistics');};
   const [category, setCategory] = useState<Category>('a1-a2');
   const { preferences, update: updatePreferences, ready: preferencesReady, error: preferencesError } = usePlaybackPreferences();
-  const { avatarUrl, uploading: avatarUploading, error: avatarError, pickAvatar } = useProfileAvatar();
+  const { avatarSource, selectedAvatarKey, uploading: avatarUploading, error: avatarError, pickPhoto, selectAvatar } = useProfileAvatar();
   const goHome = useCallback(() => setScreen('home'), []);
   const openReels = (selected: Category = category) => { setCategory(selected); setScreen('reels'); };
 
@@ -65,11 +67,11 @@ function AppContent({ screen, setScreen }: { screen: Screen; setScreen: (screen:
   }, [screen,statisticsOrigin]);
 
   return <View style={{flex:1}}>
-    {screen === 'home' ? <HomeScreen category={category} loading={false} error="" avatarUrl={avatarUrl} onStart={openReels} onOpenSettings={() => setScreen('profile')} onOpenStatistics={openStatistics} /> : screen === 'reels' ? <ReelsScreen category={category} onBack={goHome} preferences={preferences} preferencesReady={preferencesReady} /> : screen === 'profile' ? <ProfileScreen onOpenStatistics={()=>openStatistics()} onBack={goHome} onOpenSavedWords={() => setScreen('saved')} avatarUrl={avatarUrl} avatarUploading={avatarUploading} avatarError={avatarError} onPickAvatar={pickAvatar} preferences={preferences} preferencesReady={preferencesReady} updatePreferences={updatePreferences} preferencesError={preferencesError} /> : screen === 'saved' ? <SavedWordsScreen onBack={() => setScreen('profile')} /> : <StatisticsScreen initialDay={statisticsDay} onBack={()=>setScreen(statisticsOrigin)}/>}
+    {screen === 'home' ? <HomeScreen category={category} loading={false} error="" avatarSource={avatarSource} onStart={openReels} onOpenSettings={() => setScreen('profile')} onOpenStatistics={openStatistics} /> : screen === 'reels' ? <ReelsScreen category={category} onBack={goHome} preferences={preferences} preferencesReady={preferencesReady} /> : screen === 'profile' ? <ProfileScreen onOpenStatistics={()=>openStatistics()} onBack={goHome} onOpenSavedWords={() => setScreen('saved')} avatarSource={avatarSource} selectedAvatarKey={selectedAvatarKey} avatarUploading={avatarUploading} avatarError={avatarError} onPickPhoto={pickPhoto} onSelectAvatar={selectAvatar} preferences={preferences} preferencesReady={preferencesReady} updatePreferences={updatePreferences} preferencesError={preferencesError} /> : screen === 'saved' ? <SavedWordsScreen onBack={() => setScreen('profile')} /> : <StatisticsScreen initialDay={statisticsDay} onBack={()=>setScreen(statisticsOrigin)}/>}
   </View>;
 }
 
-function HomeScreen({ category, loading, error, avatarUrl, onStart, onOpenSettings, onOpenStatistics }: { category: Category; loading: boolean; error: string; avatarUrl: string | null; onStart: (value?: Category) => void; onOpenSettings: () => void; onOpenStatistics: (day?:string)=>void }) {
+function HomeScreen({ category, loading, error, avatarSource, onStart, onOpenSettings, onOpenStatistics }: { category: Category; loading: boolean; error: string; avatarSource: ImageSourcePropType; onStart: (value?: Category) => void; onOpenSettings: () => void; onOpenStatistics: (day?:string)=>void }) {
   const {session}=useAccount();
   const summary=useStudySummary();
   const [clock,setClock]=useState(Date.now());
@@ -77,7 +79,7 @@ function HomeScreen({ category, loading, error, avatarUrl, onStart, onOpenSettin
   const today=dayKey(clock,timeZone);
   const weekDays=Array.from({length:6},(_,i)=>{const key=shiftDay(today,i-5);return {key,date:key.slice(8),day:new Date(`${key}T12:00:00Z`).toLocaleDateString('tr-TR',{weekday:'short',timeZone:'UTC'}),active:key===today};});
   return <ScrollView contentContainerStyle={styles.homeContent} showsVerticalScrollIndicator={false}>
-    <View style={styles.header}><View style={screenStyles.profilePressable}><Image source={avatarUrl ? { uri: avatarUrl } : brandAssets.avatar} style={styles.avatar} accessibilityLabel="Swiply mirket avatarı" /><View><Text style={styles.greeting}>Merhaba, {session.user.name}</Text><Text style={styles.headerSubtitle}>Birlikte öğrenelim</Text></View></View><Pressable onPress={onOpenSettings} style={({ pressed }) => [screenStyles.headerIconButton, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="Profil ve ayarları aç"><Ionicons name="settings-outline" size={23} color={colors.ink} /></Pressable></View>
+    <View style={styles.header}><View style={screenStyles.profilePressable}><Image source={avatarSource} style={styles.avatar} accessibilityLabel="Profil avatarı" /><View><Text style={styles.greeting}>Merhaba, {session.user.name}</Text><Text style={styles.headerSubtitle}>Birlikte öğrenelim</Text></View></View><Pressable onPress={onOpenSettings} style={({ pressed }) => [screenStyles.headerIconButton, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="Profil ve ayarları aç"><Ionicons name="settings-outline" size={23} color={colors.ink} /></Pressable></View>
 
     <ImageBackground source={brandAssets.hero} style={styles.hero} imageStyle={styles.heroImage}><LinearGradient colors={['rgba(52, 112, 231, 0.96)', 'rgba(71, 108, 237, 0.78)', 'rgba(71, 108, 237, 0.1)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0.7 }} style={StyleSheet.absoluteFill} /><View style={styles.heroCopy}><Text style={styles.heroKicker}>BUGÜNÜN PRATİĞİ</Text><Text style={styles.heroTitle}>Kısa videolarla{`\n`}İngilizceni geliştir.</Text><Text style={styles.heroText}>Bir video, bir kelime, gerçek bir cümle.</Text><Pressable onPress={() => onStart()} disabled={loading} style={({ pressed }) => [styles.heroButton, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="Reels öğrenmeye başla">{loading ? <ActivityIndicator color={colors.ink} /> : <><Text style={styles.heroButtonText}>Hemen başla</Text><Ionicons name="arrow-forward" size={19} color={colors.ink} /></>}</Pressable></View><View style={styles.heroBottomShadow} /></ImageBackground>
 
@@ -102,10 +104,11 @@ function ScreenHeader({ title, subtitle, onBack }: { title: string; subtitle?: s
   return <View style={screenStyles.screenHeader}><Pressable onPress={onBack} style={({ pressed }) => [screenStyles.backButton, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="Ana sayfaya dön"><Ionicons name="arrow-back" size={23} color={colors.ink} /></Pressable><View style={screenStyles.screenHeaderCopy}><Text style={screenStyles.screenTitle}>{title}</Text>{subtitle ? <Text style={screenStyles.screenSubtitle}>{subtitle}</Text> : null}</View><View style={screenStyles.headerPlaceholder} /></View>;
 }
 
-function ProfileScreen({ onOpenStatistics, onBack, onOpenSavedWords, avatarUrl, avatarUploading, avatarError, onPickAvatar, preferences, preferencesReady, updatePreferences, preferencesError }: { onOpenStatistics:()=>void; onBack: () => void; onOpenSavedWords: () => void; avatarUrl: string | null; avatarUploading: boolean; avatarError: string; onPickAvatar: () => void; preferences: PlaybackPreferences; preferencesReady: boolean; updatePreferences: (patch: Partial<PlaybackPreferences>) => void; preferencesError: boolean }) {
+function ProfileScreen({ onOpenStatistics, onBack, onOpenSavedWords, avatarSource, selectedAvatarKey, avatarUploading, avatarError, onPickPhoto, onSelectAvatar, preferences, preferencesReady, updatePreferences, preferencesError }: { onOpenStatistics:()=>void; onBack: () => void; onOpenSavedWords: () => void; avatarSource: ImageSourcePropType; selectedAvatarKey: string | null; avatarUploading: boolean; avatarError: string; onPickPhoto: () => Promise<void>; onSelectAvatar: (key: string) => Promise<void>; preferences: PlaybackPreferences; preferencesReady: boolean; updatePreferences: (patch: Partial<PlaybackPreferences>) => void; preferencesError: boolean }) {
   const {session,logout}=useAccount();
   const summary=useStudySummary();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const openLegal = (path: '/privacy' | '/terms' | '/account-delete') => { void Linking.openURL(`${apiUrl()}${path}`).catch(() => Alert.alert('Açılamadı', 'Belge şu anda açılamadı. İnternet bağlantını kontrol et.')); };
   const clearLocalUserData = async () => {
@@ -128,9 +131,11 @@ function ProfileScreen({ onOpenStatistics, onBack, onOpenSavedWords, avatarUrl, 
       finally { setDeleting(false); }
     })(); } },
   ]);
+  const chooseAvatar = async (key: string) => { await onSelectAvatar(key); setAvatarPickerOpen(false); };
+  const choosePhoto = () => { setAvatarPickerOpen(false); void onPickPhoto(); };
   return <ScrollView style={screenStyles.screen} contentContainerStyle={screenStyles.screenContent} showsVerticalScrollIndicator={false}>
     <ScreenHeader title="Profilim" onBack={onBack} />
-    <View style={screenStyles.profileHero}><Pressable onPress={onPickAvatar} disabled={avatarUploading} style={({ pressed }) => [screenStyles.avatarPicker, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="Profil fotoğrafını değiştir"><Image source={avatarUrl ? { uri: avatarUrl } : brandAssets.avatar} style={screenStyles.profileAvatar} /><View style={screenStyles.cameraBadge}><Ionicons name={avatarUploading ? 'cloud-upload-outline' : 'camera-outline'} size={17} color={colors.ink} /></View></Pressable><Text style={screenStyles.profileName}>{session.user.name}</Text><Text style={screenStyles.profileEmail}>{session.user.email}</Text><Text style={screenStyles.profileCaption}>{avatarUploading ? 'Profil fotoğrafı yükleniyor…' : 'Fotoğrafı değiştirmek için dokun.'}</Text>{avatarError ? <Text style={screenStyles.profileError}>{avatarError}</Text> : null}</View>
+    <View style={screenStyles.profileHero}><Pressable onPress={() => setAvatarPickerOpen(true)} disabled={avatarUploading} style={({ pressed }) => [screenStyles.avatarPicker, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="Profil avatarını değiştir"><Image source={avatarSource} style={screenStyles.profileAvatar} /><View style={screenStyles.cameraBadge}><Ionicons name={avatarUploading ? 'cloud-upload-outline' : 'camera-outline'} size={17} color={colors.ink} /></View></Pressable><Text style={screenStyles.profileName}>{session.user.name}</Text><Text style={screenStyles.profileEmail}>{session.user.email}</Text><Text style={screenStyles.profileCaption}>{avatarUploading ? 'Profil fotoğrafı yükleniyor…' : 'Avatarı değiştirmek için dokun.'}</Text>{avatarError ? <Text style={screenStyles.profileError}>{avatarError}</Text> : null}</View>
     <View style={screenStyles.statsRow}><View style={screenStyles.statCard}><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={screenStyles.statValue}>{summary.activeDays}</Text><Text style={screenStyles.statLabel}>Aktif gün</Text></View><View style={screenStyles.statCard}><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={screenStyles.statValue}>{summary.currentStreak}</Text><Text style={screenStyles.statLabel}>Günlük seri</Text></View><View style={screenStyles.statCard}><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={screenStyles.statValue}>{formatDuration(summary.totalMs)}</Text><Text style={screenStyles.statLabel}>Çalışma süresi</Text></View></View>
     <SubscriptionCard />
     <Text style={screenStyles.groupTitle}>Hesabım</Text>
@@ -147,8 +152,24 @@ function ProfileScreen({ onOpenStatistics, onBack, onOpenSavedWords, avatarUrl, 
     </View>
     <Pressable onPress={()=>void logout()} accessibilityRole="button" accessibilityLabel="Hesaptan çıkış yap" style={({ pressed }) => [screenStyles.logoutButton, pressed && styles.pressed]}><Ionicons name="log-out-outline" color="#B94242" size={20}/><Text style={screenStyles.logoutButtonText}>Hesaptan çıkış yap</Text></Pressable>
     <Pressable onPress={deleteAccount} disabled={deleting} accessibilityRole="button" style={({ pressed }) => [screenStyles.deleteAccount, pressed && styles.pressed, deleting && { opacity: 0.55 }]}><Ionicons name="trash-outline" color="#B94242" size={19}/><Text style={screenStyles.deleteAccountText}>{deleting ? 'Hesap siliniyor…' : 'Hesabımı ve verilerimi sil'}</Text></Pressable>
+    <AvatarPickerModal visible={avatarPickerOpen} selectedKey={selectedAvatarKey} uploading={avatarUploading} onClose={() => setAvatarPickerOpen(false)} onSelectAvatar={chooseAvatar} onPickPhoto={choosePhoto} />
     <PlaybackSettings visible={settingsOpen} preferences={preferences} onChange={updatePreferences} onClose={() => setSettingsOpen(false)} saveError={preferencesError} />
   </ScrollView>;
+}
+
+function AvatarPickerModal({ visible, selectedKey, uploading, onClose, onSelectAvatar, onPickPhoto }: { visible: boolean; selectedKey: string | null; uploading: boolean; onClose: () => void; onSelectAvatar: (key: string) => Promise<void>; onPickPhoto: () => void }) {
+  return <Modal visible={visible} animationType="slide" transparent statusBarTranslucent onRequestClose={onClose}>
+    <View style={screenStyles.avatarModalBackdrop}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Avatar seçimini kapat" />
+      <View style={screenStyles.avatarModalCard}>
+        <View style={screenStyles.avatarModalHeader}><View><Text style={screenStyles.avatarModalTitle}>Profil avatarını seç</Text><Text style={screenStyles.avatarModalSubtitle}>Bir avatar seç veya kendi fotoğrafını yükle.</Text></View><Pressable onPress={onClose} style={screenStyles.avatarModalClose} accessibilityRole="button" accessibilityLabel="Avatar seçimini kapat"><Ionicons name="close" size={23} color={colors.ink} /></Pressable></View>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={screenStyles.avatarGrid}>
+          {profileAvatars.map(avatar => <Pressable key={avatar.key} onPress={() => void onSelectAvatar(avatar.key)} style={({ pressed }) => [screenStyles.avatarOption, avatar.key === selectedKey && screenStyles.selectedAvatarOption, pressed && styles.pressed]} accessibilityRole="button" accessibilityState={{ selected: avatar.key === selectedKey }} accessibilityLabel={avatar.label + ' avatarını seç'}><View style={screenStyles.avatarImageFrame}><Image source={avatar.source} style={screenStyles.avatarOptionImage} />{avatar.key === selectedKey ? <View style={screenStyles.avatarSelectedBadge}><Ionicons name="checkmark" size={14} color="#FFFFFF" /></View> : null}</View><Text numberOfLines={1} style={screenStyles.avatarOptionLabel}>{avatar.label}</Text></Pressable>)}
+        </ScrollView>
+        <Pressable onPress={onPickPhoto} disabled={uploading} style={({ pressed }) => [screenStyles.photoUploadButton, pressed && styles.pressed, uploading && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel="Kendi fotoğrafını yükle"><Ionicons name={uploading ? 'cloud-upload-outline' : 'image-outline'} size={20} color={colors.ink} /><Text style={screenStyles.photoUploadText}>{uploading ? 'Fotoğraf yükleniyor…' : 'Kendi fotoğrafımı yükle'}</Text></Pressable>
+      </View>
+    </View>
+  </Modal>;
 }
 
 function LegalRow({ icon, title, subtitle, onPress }: { icon: keyof typeof Ionicons.glyphMap; title: string; subtitle: string; onPress: () => void }) {
@@ -217,6 +238,21 @@ const screenStyles = StyleSheet.create({
   optionDivider: { height: 1, backgroundColor: '#EEF0F7', marginLeft: 58 },
   optionIcon: { width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   optionCopy: { flex: 1 },
+  avatarModalBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(16, 25, 52, 0.48)' },
+  avatarModalCard: { maxHeight: '88%', backgroundColor: '#FFFFFF', borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 20, paddingTop: 18, paddingBottom: 22 },
+  avatarModalHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 16 },
+  avatarModalTitle: { color: colors.ink, fontSize: 21, fontWeight: '900' },
+  avatarModalSubtitle: { color: colors.muted, fontSize: 13, lineHeight: 18, marginTop: 4 },
+  avatarModalClose: { width: 44, height: 44, borderRadius: 14, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
+  avatarGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10, paddingBottom: 16 },
+  avatarOption: { width: '31%', minHeight: 118, borderRadius: 18, borderWidth: 1, borderColor: colors.line, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', padding: 7 },
+  selectedAvatarOption: { borderColor: colors.primary, backgroundColor: '#F0F5FF' },
+  avatarImageFrame: { width: 78, height: 78, borderRadius: 39, position: 'relative' },
+  avatarOptionImage: { width: '100%', height: '100%', borderRadius: 39 },
+  avatarSelectedBadge: { position: 'absolute', right: -2, bottom: -2, width: 23, height: 23, borderRadius: 12, backgroundColor: colors.primary, borderWidth: 2, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
+  avatarOptionLabel: { width: '100%', color: colors.ink, fontSize: 10, fontWeight: '800', textAlign: 'center', marginTop: 7 },
+  photoUploadButton: { minHeight: 52, borderRadius: 16, backgroundColor: colors.mint, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 },
+  photoUploadText: { color: colors.ink, fontSize: 14, fontWeight: '900' },
   disabledOption: { opacity: 0.72 },
   comingSoonBadge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: '#F0F2F8' },
   comingSoonText: { color: colors.muted, fontSize: 10, fontWeight: '900' },
