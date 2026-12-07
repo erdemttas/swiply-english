@@ -135,7 +135,7 @@ function ProfileScreen({ onOpenStatistics, onBack, onOpenSavedWords, avatarSourc
   const choosePhoto = () => { setAvatarPickerOpen(false); setTimeout(() => void onPickPhoto(), 180); };
   return <ScrollView style={screenStyles.screen} contentContainerStyle={screenStyles.screenContent} showsVerticalScrollIndicator={false}>
     <ScreenHeader title="Profilim" onBack={onBack} />
-    <View style={screenStyles.profileHero}><Pressable onPress={() => setAvatarPickerOpen(true)} disabled={avatarUploading} style={({ pressed }) => [screenStyles.avatarPicker, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="Profil avatarını değiştir"><Image source={avatarSource} style={screenStyles.profileAvatar} /><View style={screenStyles.cameraBadge}><Ionicons name={avatarUploading ? 'cloud-upload-outline' : 'camera-outline'} size={17} color={colors.ink} /></View></Pressable><Text style={screenStyles.profileName}>{session.user.name}</Text><Text style={screenStyles.profileEmail}>{session.user.email}</Text><Text style={screenStyles.profileCaption}>{avatarUploading ? 'Profil fotoğrafı yükleniyor…' : 'Avatarı değiştirmek için dokun.'}</Text>{avatarError ? <Text style={screenStyles.profileError}>{avatarError}</Text> : null}</View>
+    <View style={screenStyles.profileHero}><Pressable onPress={() => setAvatarPickerOpen(true)} disabled={avatarUploading} style={({ pressed }) => [screenStyles.avatarPicker, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="Profil avatarını değiştir"><Image source={avatarSource} style={screenStyles.profileAvatar} /><View style={screenStyles.cameraBadge}><Ionicons name={avatarUploading ? 'cloud-upload-outline' : 'camera-outline'} size={17} color={colors.ink} /></View></Pressable><Text style={screenStyles.profileName}>{session.user.name}</Text><Text style={screenStyles.profileEmail}>{session.user.email}</Text>{avatarUploading ? <Text style={screenStyles.profileCaption}>Profil fotoğrafı yükleniyor…</Text> : null}{avatarError ? <Text style={screenStyles.profileError}>{avatarError}</Text> : null}</View>
     <View style={screenStyles.statsRow}><View style={screenStyles.statCard}><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={screenStyles.statValue}>{summary.activeDays}</Text><Text style={screenStyles.statLabel}>Aktif gün</Text></View><View style={screenStyles.statCard}><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={screenStyles.statValue}>{summary.currentStreak}</Text><Text style={screenStyles.statLabel}>Günlük seri</Text></View><View style={screenStyles.statCard}><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={screenStyles.statValue}>{formatDuration(summary.totalMs)}</Text><Text style={screenStyles.statLabel}>Çalışma süresi</Text></View></View>
     <SubscriptionCard />
     <Text style={screenStyles.groupTitle}>Hesabım</Text>
@@ -150,7 +150,8 @@ function ProfileScreen({ onOpenStatistics, onBack, onOpenSavedWords, avatarSourc
       <View style={screenStyles.optionDivider} />
       <LegalRow icon="trash-outline" title="Hesap ve veri silme" subtitle="Silme talebi ve açıklamalar" onPress={() => openLegal('/account-delete')} />
     </View>
-    <Pressable onPress={()=>void logout()} accessibilityRole="button" accessibilityLabel="Hesaptan çıkış yap" style={({ pressed }) => [screenStyles.logoutButton, pressed && styles.pressed]}><Ionicons name="log-out-outline" color="#B94242" size={20}/><Text style={screenStyles.logoutButtonText}>Hesaptan çıkış yap</Text></Pressable>
+    <Pressable onPress={()=>void logout()} accessibilityRole="button" accessibilityLabel="Hesaptan çıkış yap" style={({ pressed }) => [screenStyles.logoutButton, pressed && styles.pressed]}><Ionicons name="log-out-outline" color={colors.primary} size={20}/><Text style={screenStyles.logoutButtonText}>Hesaptan çıkış yap</Text></Pressable>
+    <Text style={screenStyles.dangerLabel}>KALICI İŞLEM</Text>
     <Pressable onPress={deleteAccount} disabled={deleting} accessibilityRole="button" style={({ pressed }) => [screenStyles.deleteAccount, pressed && styles.pressed, deleting && { opacity: 0.55 }]}><Ionicons name="trash-outline" color="#B94242" size={19}/><Text style={screenStyles.deleteAccountText}>{deleting ? 'Hesap siliniyor…' : 'Hesabımı ve verilerimi sil'}</Text></Pressable>
     <AvatarPickerModal visible={avatarPickerOpen} selectedKey={selectedAvatarKey} uploading={avatarUploading} onClose={() => setAvatarPickerOpen(false)} onSelectAvatar={chooseAvatar} onPickPhoto={choosePhoto} />
     <PlaybackSettings visible={settingsOpen} preferences={preferences} onChange={updatePreferences} onClose={() => setSettingsOpen(false)} saveError={preferencesError} />
@@ -230,7 +231,7 @@ const screenStyles = StyleSheet.create({
   cameraBadge: { position: 'absolute', right: 0, bottom: 2, width: 34, height: 34, borderRadius: 17, backgroundColor: colors.mint, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: colors.background },
   profileName: { color: colors.ink, fontSize: 25, fontWeight: '900', marginTop: 12 },
   profileEmail: { color: colors.muted, fontSize: 13, marginTop: 4 },
-  profileCaption: { color: colors.muted, fontSize: 14, marginTop: 3 },
+  profileCaption: { color: colors.muted, fontSize: 12, marginTop: 4 },
   profileError: { color: '#B94242', textAlign: 'center', fontSize: 12, marginTop: 7 },
   statsRow: { flexDirection: 'row', gap: 9, marginBottom: 28 },
   statCard: { flex: 1, minWidth: 0, minHeight: 90, paddingHorizontal: 4, paddingVertical: 13, borderRadius: 18, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
@@ -257,11 +258,12 @@ const screenStyles = StyleSheet.create({
   disabledOption: { opacity: 0.72 },
   comingSoonBadge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: '#F0F2F8' },
   comingSoonText: { color: colors.muted, fontSize: 10, fontWeight: '900' },
-  logoutButton: { minHeight: 52, marginTop: 2, marginBottom: 14, borderRadius: 16, borderWidth: 1, borderColor: '#F1C5C5', backgroundColor: '#FFF4F4', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 },
-  logoutButtonText: { color: '#B94242', fontSize: 14, fontWeight: '900' },
+  logoutButton: { minHeight: 52, marginTop: 2, marginBottom: 22, borderRadius: 16, borderWidth: 1, borderColor: '#C8D9FF', backgroundColor: '#F0F5FF', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 },
+  logoutButtonText: { color: colors.primary, fontSize: 14, fontWeight: '900' },
+  dangerLabel: { color: '#B94242', fontSize: 11, fontWeight: '900', letterSpacing: 0.8, marginBottom: 8 },
   optionTitle: { color: colors.ink, fontSize: 14, fontWeight: '900' },
   optionSubtitle: { color: colors.muted, fontSize: 12, marginTop: 3 },
-  deleteAccount: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 12, marginBottom: 8, borderRadius: 16, borderWidth: 1, borderColor: '#F0C7C7', backgroundColor: '#FFF6F6' },
+  deleteAccount: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 0, marginBottom: 8, borderRadius: 16, borderWidth: 1, borderColor: '#F0C7C7', backgroundColor: '#FFF6F6' },
   deleteAccountText: { color: '#B94242', fontSize: 13, fontWeight: '800' },
   filterLabel: { color: colors.muted, fontSize: 11, fontWeight: '900', letterSpacing: 1, marginTop: 4, marginBottom: 10 },
   filterRow: { gap: 8, paddingBottom: 20 },
