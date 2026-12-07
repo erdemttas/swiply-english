@@ -29,7 +29,7 @@ function playerPage(layout = 'fill', width = 375, height = 812) {
   return { context, nodes, players, messages, tick: () => tick(), ready(id = 'player') { players[id].options.events.onReady({ target: players[id] }); } };
 }
 
-test('cover video fills a 9:16 stage with its top header outside the viewport', () => {
+test('landscape video fills a 9:16 stage by cropping only its sides', () => {
   for (const [width, height] of [[375, 812], [360, 640], [812, 375]]) {
     const { nodes } = playerPage('fill', width, height);
     const frame = nodes.player.style;
@@ -40,10 +40,9 @@ test('cover video fills a 9:16 stage with its top header outside the viewport', 
     assert.equal(parseFloat(nodes.stage.style.top), (height - h) / 2);
     const sourceWidth = parseFloat(frame.width), sourceHeight = parseFloat(frame.height);
     assert.ok(Math.abs(sourceWidth / sourceHeight - 16 / 9) < 1e-10);
-    assert.ok(Math.abs(sourceHeight - h - 64) < 1e-10);
+    assert.ok(Math.abs(sourceHeight - h) < 1e-10);
     assert.equal(parseFloat(frame.left), (w - sourceWidth) / 2);
-    assert.ok(Math.abs(parseFloat(frame.top) + 64) < 1e-10);
-    assert.ok(Math.abs(parseFloat(frame.top) + sourceHeight - h) < 1e-10);
+    assert.ok(Math.abs(parseFloat(frame.top)) < 1e-10);
   }
 });
 

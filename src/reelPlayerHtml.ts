@@ -16,11 +16,10 @@ export function reelPlayerHtml(videoId: string, start: number, end: number | und
       Object.assign(document.getElementById('stage').style,{width:w+'px',height:h+'px',left:(availableWidth-w)/2+'px',top:(availableHeight-h)/2+'px'});
       function frame(id,cover){
         var node=document.getElementById(id);if(!node)return;
-        var topCrop=cover?64:0;
-        var scale=(cover?Math.max:Math.min)(w/16,(h+topCrop)/9),width=16*scale,height=9*scale;
-        Object.assign(node.style,{width:width+'px',height:height+'px',left:(w-width)/2+'px',top:(cover?h-height:(h-height)/2)+'px'});
+        var scale=(cover?Math.max:Math.min)(w/16,h/9),width=16*scale,height=9*scale;
+        Object.assign(node.style,{width:width+'px',height:height+'px',left:(w-width)/2+'px',top:(h-height)/2+'px'});
       }
-      // Keep cover frames bottom-aligned with the player header above the stage.
+      // Match the old R2 cover mode: preserve source height and crop its sides.
       frame('player',config.layout==='fill');
       frame('background-player',true);
     }
