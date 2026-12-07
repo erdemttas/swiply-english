@@ -84,7 +84,7 @@ export default function ReelsScreen({ category, onBack, preferences, preferences
   // PanResponder stores callbacks; their refs are only accessed during gesture events.
   // eslint-disable-next-line react-hooks/refs
   const panResponder = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_, gesture) => height > 0 && reels.length > 0 && gesture.numberActiveTouches === 1 && Math.abs(gesture.dy) > 10 && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 1.2,
+    onMoveShouldSetPanResponderCapture: (_, gesture) => height > 0 && reels.length > 0 && gesture.numberActiveTouches === 1 && Math.abs(gesture.dy) > 10 && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 1.2,
     onPanResponderGrant: () => {
       gestureStart.current = Math.max(0, Math.min(reels.length - 1, Math.round(scrollOffset.current / height)));
       list.current?.scrollToOffset({ offset: gestureStart.current * height, animated: false });
