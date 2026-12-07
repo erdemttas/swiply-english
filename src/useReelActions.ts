@@ -62,8 +62,10 @@ export function useReelActions() {
     setReactions(next);
     setStats(statsCurrent.current);
     queue.current = queue.current.catch(() => {}).then(async () => {
-      await AsyncStorage.setItem(storageKey, JSON.stringify(next));
-      const result = await accountRequest('/api/reel-actions', session.token, { key, action, enabled });
+      const [, result] = await Promise.all([
+        AsyncStorage.setItem(storageKey, JSON.stringify(next)),
+        accountRequest('/api/reel-actions', session.token, { key, action, enabled }),
+      ]);
       const server = result.action as Partial<ReelActionStats>;
       if (Number.isFinite(Number(server.likeCount)) && Number.isFinite(Number(server.saveCount))) {
         const synced = { liked: Boolean(server.liked), saved: Boolean(server.saved), likeCount: Number(server.likeCount), saveCount: Number(server.saveCount) };
