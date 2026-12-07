@@ -164,7 +164,7 @@ function AvatarPickerModal({ visible, selectedKey, uploading, onClose, onSelectA
     const timer = setTimeout(() => NavigationBar.setStyle('light'), 0);
     return () => clearTimeout(timer);
   }, [visible]);
-  return <Modal visible={visible} animationType="slide" transparent statusBarTranslucent navigationBarTranslucent={false} onRequestClose={onClose}>
+  return <Modal visible={visible} animationType="slide" transparent statusBarTranslucent navigationBarTranslucent={false} onShow={() => NavigationBar.setStyle('light')} onRequestClose={onClose}>
     <View style={screenStyles.avatarModalBackdrop}>
       <NavigationBar style="light" hidden={false} />
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Avatar seçimini kapat" />
