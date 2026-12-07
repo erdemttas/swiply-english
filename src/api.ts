@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import type { ImageSourcePropType } from 'react-native';
 
 export type Reel = {
   id: string;
@@ -16,6 +17,7 @@ export type Reel = {
   examples?: { en: string; tr: string }[];
   likeCount?: number;
   saveCount?: number;
+  introImage?: ImageSourcePropType;
   variants?: Reel[];
 };
 

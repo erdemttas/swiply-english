@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, FlatList, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, FlatList, Image, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { loadReelPage, type Reel } from './api';
@@ -149,7 +149,11 @@ function groupReels(items: Reel[]) {
 function ReelItem({ category, reel, active, height, preferences, liked, saved, likeCount, saveCount, actionsReady, onLike, onSave }: { category:string; reel: Reel; active: boolean; height: number; preferences: PlaybackPreferences; liked: (candidate: Reel) => boolean; saved: (candidate: Reel) => boolean; likeCount: (candidate: Reel) => number; saveCount: (candidate: Reel) => number; actionsReady: boolean; onLike: (candidate: Reel) => void; onSave: (candidate: Reel) => void }) {
   const [flipped, setFlipped] = useState(false);
   const [width, setWidth] = useState(0);
-  const variants = useMemo(() => reel.variants?.length ? reel.variants : [reel], [reel]);
+  const variants = useMemo(() => {
+    const sourceVariants = reel.variants?.length ? reel.variants : [reel];
+    if (reel.word.toLowerCase() !== 'afterwards' || sourceVariants.some(item => item.introImage)) return sourceVariants;
+    return [{ ...reel, id: `${reel.id}:intro`, videoUrl: null, youtubeVideoId: null, captionsUrl: null, title: `${reel.word} intro`, introImage: require('../assets/brand/afterwards.png') }, ...sourceVariants];
+  }, [reel]);
   const [variantIndex, setVariantIndex] = useState(0);
   const list = useRef<FlatList<Reel>>(null);
   const scrollOffset = useRef(0);
@@ -233,6 +237,7 @@ function ReelItem({ category, reel, active, height, preferences, liked, saved, l
 function ReelFrame({ category, reel, active, playing, flipped, preferences }: { category: string; reel: Reel; active: boolean; playing: boolean; flipped: boolean; preferences: PlaybackPreferences }) {
   return <>
     {active && reel.videoUrl && <ReelVideo category={category} reel={reel} suspended={flipped || !playing} preferences={preferences} />}
+    {reel.introImage && <Image pointerEvents="none" source={reel.introImage} style={styles.introImage} resizeMode="cover" />}
     {flipped ? <ScrollView style={styles.back} contentContainerStyle={styles.backContent} nestedScrollEnabled>
       <Text style={styles.backLabel}>KELİMENİN ANLAMI</Text>
       <Text style={styles.word}>{reel.word}</Text><Text style={styles.meaning}>{reel.turkish || 'Türkçe anlam henüz eklenmedi.'}</Text>
@@ -243,7 +248,7 @@ function ReelFrame({ category, reel, active, playing, flipped, preferences }: { 
       </View>) : <Text style={styles.message}>Örnek cümle henüz eklenmedi.</Text>}
     </ScrollView> : <>
       <LinearGradient pointerEvents="none" colors={['transparent', 'rgba(0,0,0,0.85)']} style={styles.gradient} />
-      {!reel.videoUrl && <View style={styles.noVideo}><Ionicons name="videocam-off-outline" size={22} color="#D5D5DE" /><Text style={styles.noVideoText}>Bu kelime için henüz video yok.</Text></View>}
+      {!reel.videoUrl && !reel.introImage && <View style={styles.noVideo}><Ionicons name="videocam-off-outline" size={22} color="#D5D5DE" /><Text style={styles.noVideoText}>Bu kelime için henüz video yok.</Text></View>}
       <View pointerEvents="none" style={styles.caption}><Text style={styles.word}>{reel.word}</Text></View>
     </>}
   </>;
@@ -261,6 +266,7 @@ const styles = StyleSheet.create({
   settingsButton: { position: 'absolute', zIndex: 5, top: 8, right: 8, width: 48, height: 48, justifyContent: 'center', alignItems: 'center' },
   sound: { position: 'absolute', right: 16, top: 16, width: 48, height: 48, borderRadius: 24, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.5)' },
   gradient: { position: 'absolute', zIndex: 2, elevation: 2, left: 0, right: 0, bottom: 0, height: '45%' },
+  introImage: { ...StyleSheet.absoluteFill },
   caption: { position: 'absolute', zIndex: 4, elevation: 4, left: 20, right: 76, bottom: 32 },
   word: { color: 'white', fontSize: 38, fontWeight: '900' }, meaning: { color: '#70D99A', fontSize: 22, fontWeight: '700', marginTop: 4 },
   type: { color: '#D1D1DC', marginTop: 8, fontSize: 14 }, example: { color: 'white', marginTop: 16, fontSize: 17, lineHeight: 24 },
