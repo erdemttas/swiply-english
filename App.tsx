@@ -39,7 +39,7 @@ export default function App() {
   return <SafeAreaProvider initialMetrics={initialWindowMetrics}>
     <SafeAreaView style={styles.safe} edges={['top', 'right', 'bottom', 'left']}>
       <StatusBar style="light" hidden={false} />
-      <NavigationBar style={screen === 'reels' ? 'light' : 'dark'} hidden={false} />
+      <NavigationBar style={screen === 'reels' ? 'dark' : 'light'} hidden={false} />
       <AccountProvider><StudyProvider><AppContent screen={screen} setScreen={setScreen}/></StudyProvider></AccountProvider>
     </SafeAreaView>
   </SafeAreaProvider>;
@@ -158,9 +158,14 @@ function ProfileScreen({ onOpenStatistics, onBack, onOpenSavedWords, avatarSourc
 }
 
 function AvatarPickerModal({ visible, selectedKey, uploading, onClose, onSelectAvatar, onPickPhoto }: { visible: boolean; selectedKey: string | null; uploading: boolean; onClose: () => void; onSelectAvatar: (key: string) => Promise<void>; onPickPhoto: () => void }) {
+  useEffect(() => {
+    if (!visible) return;
+    const timer = setTimeout(() => NavigationBar.setStyle('light'), 0);
+    return () => clearTimeout(timer);
+  }, [visible]);
   return <Modal visible={visible} animationType="slide" transparent statusBarTranslucent navigationBarTranslucent={false} onRequestClose={onClose}>
     <View style={screenStyles.avatarModalBackdrop}>
-      <NavigationBar style="dark" hidden={false} />
+      <NavigationBar style="light" hidden={false} />
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Avatar seçimini kapat" />
       <SafeAreaView edges={['bottom']} style={screenStyles.avatarModalCard}>
         <View style={screenStyles.avatarModalHeader}><Pressable onPress={onClose} style={screenStyles.avatarModalClose} accessibilityRole="button" accessibilityLabel="Avatar seçimini kapat"><Ionicons name="close" size={23} color={colors.ink} /></Pressable></View>
