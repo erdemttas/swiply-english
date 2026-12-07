@@ -5,7 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { loadReelPage, type Reel } from './api';
 import { useReelActions } from './useReelActions';
 import ReelVideo from './ReelVideo';
-import type { PlaybackPreferences } from './playbackPreferences';
+import { fitVideoFrame, type PlaybackPreferences } from './playbackPreferences';
 import { swipeTarget } from './reelSwipe';
 import { useStudyTimer } from './Study';
 
@@ -235,9 +235,12 @@ function ReelItem({ category, reel, active, height, preferences, liked, saved, l
 }
 
 function ReelFrame({ category, reel, active, playing, flipped, preferences }: { category: string; reel: Reel; active: boolean; playing: boolean; flipped: boolean; preferences: PlaybackPreferences }) {
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const frame = fitVideoFrame(size.width, size.height, 9, 16);
   return <>
+    <View pointerEvents="none" style={StyleSheet.absoluteFill} onLayout={event => setSize(event.nativeEvent.layout)} />
     {active && reel.videoUrl && <ReelVideo category={category} reel={reel} suspended={flipped || !playing} preferences={preferences} />}
-    {reel.introImage && <Image pointerEvents="none" source={reel.introImage} style={styles.introImage} resizeMode="cover" />}
+    {reel.introImage && frame.width > 0 && <Image pointerEvents="none" source={reel.introImage} style={[styles.introImage, frame]} resizeMode="contain" />}
     {flipped ? <ScrollView style={styles.back} contentContainerStyle={styles.backContent} nestedScrollEnabled>
       <Text style={styles.backLabel}>KELİMENİN ANLAMI</Text>
       <Text style={styles.word}>{reel.word}</Text><Text style={styles.meaning}>{reel.turkish || 'Türkçe anlam henüz eklenmedi.'}</Text>
@@ -266,7 +269,7 @@ const styles = StyleSheet.create({
   settingsButton: { position: 'absolute', zIndex: 5, top: 8, right: 8, width: 48, height: 48, justifyContent: 'center', alignItems: 'center' },
   sound: { position: 'absolute', right: 16, top: 16, width: 48, height: 48, borderRadius: 24, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.5)' },
   gradient: { position: 'absolute', zIndex: 2, elevation: 2, left: 0, right: 0, bottom: 0, height: '45%' },
-  introImage: { ...StyleSheet.absoluteFill },
+  introImage: { position: 'absolute', backgroundColor: '#000' },
   caption: { position: 'absolute', zIndex: 4, elevation: 4, left: 20, right: 76, bottom: 32 },
   word: { color: 'white', fontSize: 38, fontWeight: '900' }, meaning: { color: '#70D99A', fontSize: 22, fontWeight: '700', marginTop: 4 },
   type: { color: '#D1D1DC', marginTop: 8, fontSize: 14 }, example: { color: 'white', marginTop: 16, fontSize: 17, lineHeight: 24 },
