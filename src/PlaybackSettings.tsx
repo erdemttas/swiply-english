@@ -1,11 +1,13 @@
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { NavigationBar } from 'expo-navigation-bar';
 import type { PlaybackPreferences } from './playbackPreferences';
 
 export default function PlaybackSettings({ visible, preferences, onChange, onClose, saveError }: { visible: boolean; preferences: PlaybackPreferences; onChange: (patch: Partial<PlaybackPreferences>) => void; onClose: () => void; saveError: boolean }) {
-  return <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose} statusBarTranslucent>
+  return <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent={false}>
     <View style={styles.overlay}>
+      <NavigationBar style="dark" hidden={false} />
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Ayarları kapat" />
       <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.sheet}>
         <View style={styles.heading}><Text style={styles.title}>İzleme ayarları</Text><Pressable onPress={onClose} style={styles.close} accessibilityRole="button" accessibilityLabel="Ayarları kapat"><Ionicons name="close" size={26} color="white" /></Pressable></View>

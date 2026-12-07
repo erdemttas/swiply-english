@@ -158,16 +158,17 @@ function ProfileScreen({ onOpenStatistics, onBack, onOpenSavedWords, avatarSourc
 }
 
 function AvatarPickerModal({ visible, selectedKey, uploading, onClose, onSelectAvatar, onPickPhoto }: { visible: boolean; selectedKey: string | null; uploading: boolean; onClose: () => void; onSelectAvatar: (key: string) => Promise<void>; onPickPhoto: () => void }) {
-  return <Modal visible={visible} animationType="slide" transparent statusBarTranslucent onRequestClose={onClose}>
+  return <Modal visible={visible} animationType="slide" transparent statusBarTranslucent navigationBarTranslucent={false} onRequestClose={onClose}>
     <View style={screenStyles.avatarModalBackdrop}>
+      <NavigationBar style="dark" hidden={false} />
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Avatar seçimini kapat" />
-      <View style={screenStyles.avatarModalCard}>
-        <View style={screenStyles.avatarModalHeader}><View><Text style={screenStyles.avatarModalTitle}>Profil avatarını seç</Text><Text style={screenStyles.avatarModalSubtitle}>Bir avatar seç veya kendi fotoğrafını yükle.</Text></View><Pressable onPress={onClose} style={screenStyles.avatarModalClose} accessibilityRole="button" accessibilityLabel="Avatar seçimini kapat"><Ionicons name="close" size={23} color={colors.ink} /></Pressable></View>
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={screenStyles.avatarGrid}>
-          {profileAvatars.map(avatar => <Pressable key={avatar.key} onPress={() => void onSelectAvatar(avatar.key)} style={({ pressed }) => [screenStyles.avatarOption, avatar.key === selectedKey && screenStyles.selectedAvatarOption, pressed && styles.pressed]} accessibilityRole="button" accessibilityState={{ selected: avatar.key === selectedKey }} accessibilityLabel={avatar.label + ' avatarını seç'}><View style={screenStyles.avatarImageFrame}><Image source={avatar.source} style={screenStyles.avatarOptionImage} />{avatar.key === selectedKey ? <View style={screenStyles.avatarSelectedBadge}><Ionicons name="checkmark" size={14} color="#FFFFFF" /></View> : null}</View><Text numberOfLines={1} style={screenStyles.avatarOptionLabel}>{avatar.label}</Text></Pressable>)}
+      <SafeAreaView edges={['bottom']} style={screenStyles.avatarModalCard}>
+        <View style={screenStyles.avatarModalHeader}><Pressable onPress={onClose} style={screenStyles.avatarModalClose} accessibilityRole="button" accessibilityLabel="Avatar seçimini kapat"><Ionicons name="close" size={23} color={colors.ink} /></Pressable></View>
+        <ScrollView horizontal pagingEnabled snapToInterval={282} disableIntervalMomentum decelerationRate="fast" showsHorizontalScrollIndicator={false} contentContainerStyle={screenStyles.avatarCarousel}>
+          {profileAvatars.map(avatar => <Pressable key={avatar.key} onPress={() => void onSelectAvatar(avatar.key)} style={({ pressed }) => [screenStyles.avatarOption, avatar.key === selectedKey && screenStyles.selectedAvatarOption, pressed && styles.pressed]} accessibilityRole="button" accessibilityState={{ selected: avatar.key === selectedKey }} accessibilityLabel={avatar.label + ' avatarını seç'}><View style={screenStyles.avatarImageFrame}><Image source={avatar.source} style={screenStyles.avatarOptionImage} />{avatar.key === selectedKey ? <View style={screenStyles.avatarSelectedBadge}><Ionicons name="checkmark" size={14} color="#FFFFFF" /></View> : null}</View></Pressable>)}
         </ScrollView>
         <Pressable onPress={onPickPhoto} disabled={uploading} style={({ pressed }) => [screenStyles.photoUploadButton, pressed && styles.pressed, uploading && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel="Kendi fotoğrafını yükle"><Ionicons name={uploading ? 'cloud-upload-outline' : 'image-outline'} size={20} color={colors.ink} /><Text style={screenStyles.photoUploadText}>{uploading ? 'Fotoğraf yükleniyor…' : 'Kendi fotoğrafımı yükle'}</Text></Pressable>
-      </View>
+      </SafeAreaView>
     </View>
   </Modal>;
 }
@@ -240,17 +241,14 @@ const screenStyles = StyleSheet.create({
   optionCopy: { flex: 1 },
   avatarModalBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(16, 25, 52, 0.48)' },
   avatarModalCard: { maxHeight: '88%', backgroundColor: '#FFFFFF', borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 20, paddingTop: 18, paddingBottom: 22 },
-  avatarModalHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 16 },
-  avatarModalTitle: { color: colors.ink, fontSize: 21, fontWeight: '900' },
-  avatarModalSubtitle: { color: colors.muted, fontSize: 13, lineHeight: 18, marginTop: 4 },
+  avatarModalHeader: { height: 44, alignItems: 'flex-end', marginBottom: 10 },
   avatarModalClose: { width: 44, height: 44, borderRadius: 14, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
-  avatarGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10, paddingBottom: 16 },
-  avatarOption: { width: '31%', minHeight: 118, borderRadius: 18, borderWidth: 1, borderColor: colors.line, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', padding: 7 },
+  avatarCarousel: { paddingBottom: 16, paddingHorizontal: 5, gap: 12 },
+  avatarOption: { width: 270, height: 270, borderRadius: 28, borderWidth: 1, borderColor: colors.line, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', padding: 14 },
   selectedAvatarOption: { borderColor: colors.primary, backgroundColor: '#F0F5FF' },
-  avatarImageFrame: { width: 78, height: 78, borderRadius: 39, position: 'relative' },
-  avatarOptionImage: { width: '100%', height: '100%', borderRadius: 39 },
-  avatarSelectedBadge: { position: 'absolute', right: -2, bottom: -2, width: 23, height: 23, borderRadius: 12, backgroundColor: colors.primary, borderWidth: 2, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-  avatarOptionLabel: { width: '100%', color: colors.ink, fontSize: 10, fontWeight: '800', textAlign: 'center', marginTop: 7 },
+  avatarImageFrame: { width: 240, height: 240, borderRadius: 24, position: 'relative', overflow: 'hidden' },
+  avatarOptionImage: { width: '100%', height: '100%', borderRadius: 24 },
+  avatarSelectedBadge: { position: 'absolute', right: 8, bottom: 8, width: 30, height: 30, borderRadius: 15, backgroundColor: colors.primary, borderWidth: 2, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
   photoUploadButton: { minHeight: 52, borderRadius: 16, backgroundColor: colors.mint, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 },
   photoUploadText: { color: colors.ink, fontSize: 14, fontWeight: '900' },
   disabledOption: { opacity: 0.72 },
