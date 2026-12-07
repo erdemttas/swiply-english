@@ -5,7 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { loadReelPage, type Reel } from './api';
 import { useReelActions } from './useReelActions';
 import ReelVideo from './ReelVideo';
-import ReelUnitPicker from './ReelUnitPicker';
+import ReelUnitBrowser from './ReelUnitBrowser';
 import type { PlaybackPreferences } from './playbackPreferences';
 import { swipeTarget } from './reelSwipe';
 import { useStudyTimer } from './Study';
@@ -23,7 +23,8 @@ export default function ReelsScreen({ category, onBack, preferences, preferences
   const [refresh, setRefresh] = useState(0);
   const [requestedUnit, setRequestedUnit] = useState<string>();
   const [loadedUnit, setLoadedUnit] = useState<string>();
-  const [unitsOpen, setUnitsOpen] = useState(false);
+  const [unitBrowserOpen, setUnitBrowserOpen] = useState(false);
+  const [pendingWord, setPendingWord] = useState<string>();
   const [unitNotice, setUnitNotice] = useState<string | null>(null);
   const previousUnit = useRef<string | undefined>(undefined);
   const currentUnit = reels[index]?.unit || loadedUnit;
@@ -65,6 +66,18 @@ export default function ReelsScreen({ category, onBack, preferences, preferences
   }, [unitNotice]);
 
   useEffect(() => {
+    if (loading || !pendingWord || !reels.length || !height) return;
+    const target = reels.findIndex(item => item.word.toLocaleLowerCase('tr-TR') === pendingWord.toLocaleLowerCase('tr-TR'));
+    if (target < 0) return;
+    const timer = setTimeout(() => {
+      list.current?.scrollToOffset({ offset: target * height, animated: false });
+      setIndex(target);
+      setPendingWord(undefined);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [height, loading, pendingWord, reels]);
+
+  useEffect(() => {
     if (!actionsReady || !reels.length) return;
     void refreshActions(reels.flatMap(item => (item.variants?.length ? item.variants : [item]).map(candidate => reelActionKey(category, candidate)))).catch(() => {});
   }, [actionsReady, category, reels, refreshActions]);
@@ -100,16 +113,21 @@ export default function ReelsScreen({ category, onBack, preferences, preferences
     setRefresh(value => value + 1);
   };
 
-  const selectUnit = (unit: string) => {
-    setUnitsOpen(false);
-    if (!loading && !error && unit === currentUnit && reels.length) return;
+  const selectUnit = (unit: string, word?: string) => {
+    setUnitBrowserOpen(false);
+    if (!loading && !error && unit === currentUnit && reels.length) {
+      setPendingWord(word);
+      return;
+    }
     request.current?.abort();
     busy.current = false;
     scrollOffset.current = 0;
-    setReels([]); setIndex(0); setLoading(true); setLoadingMore(false); setError(''); setNextUnit(null); setUnitNotice(null);
+    setReels([]); setIndex(0); setLoading(true); setLoadingMore(false); setError(''); setNextUnit(null); setUnitNotice(null); setPendingWord(word);
     setRequestedUnit(unit);
     setRefresh(value => value + 1);
   };
+
+  const selectWord = (unit: string, word: string) => selectUnit(unit, word);
 
   // PanResponder stores callbacks; their refs are only accessed during gesture events.
   // eslint-disable-next-line react-hooks/refs
@@ -132,6 +150,8 @@ export default function ReelsScreen({ category, onBack, preferences, preferences
     onPanResponderTerminationRequest: () => false,
   }), [height, reels.length]);
 
+  if (unitBrowserOpen) return <ReelUnitBrowser category={category} currentUnit={currentUnit} onBack={() => setUnitBrowserOpen(false)} onStartUnit={unit => selectUnit(unit)} onSelectWord={selectWord} />;
+
   return <View style={styles.screen}>
     <View style={styles.viewport} onLayout={event => {
       const nextHeight = event.nativeEvent.layout.height;
@@ -143,7 +163,7 @@ export default function ReelsScreen({ category, onBack, preferences, preferences
         <Text style={styles.message}>{error || `${category.toUpperCase()} kategorisinde izlenebilir video bulunamadı.`}</Text>
         <Pressable onPress={retryFeed} accessibilityRole="button" style={styles.retry}><Text style={styles.retryText}>Tekrar dene</Text></Pressable>
       </View> : height > 0 ? <>
-        <FlatList ref={list} key={height} data={reels} extraData={{ index, reactions, actionsReady, preferences, unitsOpen }} keyExtractor={item => `${item.unit}:${item.word}:${item.id}`} scrollEnabled={false} showsVerticalScrollIndicator={false} onScroll={event => { scrollOffset.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={16} accessibilityActions={[{ name: 'increment', label: 'Sonraki reels' }, { name: 'decrement', label: 'Önceki reels' }]} onAccessibilityAction={event => {
+        <FlatList ref={list} key={height} data={reels} extraData={{ index, reactions, actionsReady, preferences }} keyExtractor={item => `${item.unit}:${item.word}:${item.id}`} scrollEnabled={false} showsVerticalScrollIndicator={false} onScroll={event => { scrollOffset.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={16} accessibilityActions={[{ name: 'increment', label: 'Sonraki reels' }, { name: 'decrement', label: 'Önceki reels' }]} onAccessibilityAction={event => {
           const action = event.nativeEvent.actionName;
           if (action !== 'increment' && action !== 'decrement') return;
           const target = swipeTarget(index, reels.length, action === 'increment' ? -24 : 24, 0);
@@ -151,16 +171,15 @@ export default function ReelsScreen({ category, onBack, preferences, preferences
         }} renderItem={({ item, index: itemIndex }) => {
            const reactionKey = (candidate: Reel) => reelActionKey(category, candidate);
            const actionStats = (candidate: Reel) => stats[reactionKey(candidate)] || { likeCount: candidate.likeCount || 0, saveCount: candidate.saveCount || 0 };
-           return <ReelItem category={category} reel={item} active={index === itemIndex} paused={unitsOpen} height={height} preferences={preferences} liked={candidate => !!reactions[reactionKey(candidate)]?.liked} saved={candidate => !!reactions[reactionKey(candidate)]?.saved} likeCount={candidate => actionStats(candidate).likeCount} saveCount={candidate => actionStats(candidate).saveCount} actionsReady={actionsReady} onLike={candidate => { const counts = actionStats(candidate); toggle(reactionKey(candidate), 'liked', undefined, counts); }} onSave={candidate => { const counts = actionStats(candidate); toggle(reactionKey(candidate), 'saved', { id: candidate.id, word: candidate.word, turkish: candidate.turkish, type: candidate.type, category, unit: String(candidate.unit || '1'), examples: candidate.examples }, counts); }} />;
+           return <ReelItem category={category} reel={item} active={index === itemIndex} height={height} preferences={preferences} liked={candidate => !!reactions[reactionKey(candidate)]?.liked} saved={candidate => !!reactions[reactionKey(candidate)]?.saved} likeCount={candidate => actionStats(candidate).likeCount} saveCount={candidate => actionStats(candidate).saveCount} actionsReady={actionsReady} onLike={candidate => { const counts = actionStats(candidate); toggle(reactionKey(candidate), 'liked', undefined, counts); }} onSave={candidate => { const counts = actionStats(candidate); toggle(reactionKey(candidate), 'saved', { id: candidate.id, word: candidate.word, turkish: candidate.turkish, type: candidate.type, category, unit: String(candidate.unit || '1'), examples: candidate.examples }, counts); }} />;
         }} getItemLayout={(_, itemIndex) => ({ length: height, offset: height * itemIndex, index: itemIndex })} onViewableItemsChanged={onViewableItemsChanged} viewabilityConfig={viewabilityConfig} windowSize={3} initialNumToRender={1} maxToRenderPerBatch={2} onEndReached={() => { if (!error) void loadNext(); }} onEndReachedThreshold={1} />
       </> : null}
     </View>
-    <Pressable onPress={() => setUnitsOpen(true)} style={({ pressed }) => [styles.unitButton, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`Üniteleri aç${currentUnit ? `, ${currentUnit}. ünitedesin` : ''}`} accessibilityState={{ expanded: unitsOpen }}>
-      <Ionicons name="grid-outline" size={22} color="white" />
+    <Pressable onPress={() => setUnitBrowserOpen(true)} style={({ pressed }) => [styles.unitButton, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`Üniteleri aç${currentUnit ? `, ${currentUnit}. ünitedesin` : ''}`} accessibilityState={{ expanded: unitBrowserOpen }}>
+      <Ionicons name="library-outline" size={22} color="#70D99A" />
       <Text style={styles.unitButtonText}>{currentUnit ? `${currentUnit}. Ünite` : 'Üniteler'}</Text>
     </Pressable>
-    {unitNotice && !unitsOpen && <View pointerEvents="none" style={styles.unitNotice} accessibilityLiveRegion="polite"><Ionicons name="checkmark-circle" size={20} color="#70D99A" /><Text style={styles.unitNoticeText}>{unitNotice}. üniteye geçtiniz</Text></View>}
-    {unitsOpen && <ReelUnitPicker category={category} currentUnit={currentUnit} onClose={() => setUnitsOpen(false)} onSelect={selectUnit} />}
+    {unitNotice && <View pointerEvents="none" style={styles.unitNotice} accessibilityLiveRegion="polite"><Ionicons name="checkmark-circle" size={20} color="#70D99A" /><Text style={styles.unitNoticeText}>{unitNotice}. üniteye geçtiniz</Text></View>}
   </View>;
 }
 
@@ -182,7 +201,7 @@ function groupReels(items: Reel[]) {
   return grouped;
 }
 
-function ReelItem({ category, reel, active, paused, height, preferences, liked, saved, likeCount, saveCount, actionsReady, onLike, onSave }: { category:string; reel: Reel; active: boolean; paused: boolean; height: number; preferences: PlaybackPreferences; liked: (candidate: Reel) => boolean; saved: (candidate: Reel) => boolean; likeCount: (candidate: Reel) => number; saveCount: (candidate: Reel) => number; actionsReady: boolean; onLike: (candidate: Reel) => void; onSave: (candidate: Reel) => void }) {
+function ReelItem({ category, reel, active, height, preferences, liked, saved, likeCount, saveCount, actionsReady, onLike, onSave }: { category:string; reel: Reel; active: boolean; height: number; preferences: PlaybackPreferences; liked: (candidate: Reel) => boolean; saved: (candidate: Reel) => boolean; likeCount: (candidate: Reel) => number; saveCount: (candidate: Reel) => number; actionsReady: boolean; onLike: (candidate: Reel) => void; onSave: (candidate: Reel) => void }) {
   const [flipped, setFlipped] = useState(false);
   const [width, setWidth] = useState(0);
   const variants = useMemo(() => {
@@ -219,7 +238,7 @@ function ReelItem({ category, reel, active, paused, height, preferences, liked, 
     onPanResponderTerminate: () => list.current?.scrollToOffset({ offset: gestureStart.current * width, animated: true }),
     onPanResponderTerminationRequest: () => false,
   }), [width, variants.length]);
-  const touch = useStudyTimer({ category, unit: String(reel.unit || '1'), word: reel.word, mode: 'reading', enabled: active && !paused && flipped });
+  const touch = useStudyTimer({ category, unit: String(reel.unit || '1'), word: reel.word, mode: 'reading', enabled: active && flipped });
 
   return <View style={[styles.item, { height }]} onLayout={event => {
     const nextWidth = event.nativeEvent.layout.width;
@@ -234,7 +253,7 @@ function ReelItem({ category, reel, active, paused, height, preferences, liked, 
       key={width}
       horizontal
       data={variants}
-      extraData={{ active, paused, variantIndex, flipped, preferences, liked, saved, actionsReady }}
+      extraData={{ active, variantIndex, flipped, preferences, liked, saved, actionsReady }}
       keyExtractor={(item, itemIndex) => `${item.id}:${itemIndex}`}
       scrollEnabled={false}
       showsHorizontalScrollIndicator={false}
@@ -256,7 +275,7 @@ function ReelItem({ category, reel, active, paused, height, preferences, liked, 
         list.current?.scrollToOffset({ offset: target * width, animated: true });
       }}
       renderItem={({ item, index: itemIndex }) => <View style={[styles.item, { width, height }]}>
-        <ReelFrame category={category} reel={item} active={active && Math.abs(itemIndex - variantIndex) <= 1} playing={active && !paused && itemIndex === variantIndex} flipped={flipped && itemIndex === variantIndex} preferences={preferences} />
+        <ReelFrame category={category} reel={item} active={active && Math.abs(itemIndex - variantIndex) <= 1} playing={active && itemIndex === variantIndex} flipped={flipped && itemIndex === variantIndex} preferences={preferences} />
     <View pointerEvents="box-none" style={styles.socialActions}>
       {variants.length > 1 && <View style={styles.variantIndicator} accessibilityLabel={`Video ${itemIndex + 1} / ${variants.length}`}><Ionicons name="layers-outline" size={17} color="white" /><Text style={styles.variantCount}>{itemIndex + 1}/{variants.length}</Text></View>}
       <Pressable onPress={() => onLike(item)} disabled={!actionsReady} style={({ pressed }) => [styles.socialButton, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`${liked(item) ? 'Beğeniyi kaldır' : 'Beğen'}, ${likeCount(item)} kişi`} accessibilityState={{ selected: liked(item), disabled: !actionsReady }}><Ionicons name={liked(item) ? 'heart' : 'heart-outline'} size={30} color={liked(item) ? '#FF607E' : 'white'} /><Text style={styles.actionCount}>{likeCount(item)} kişi</Text></Pressable>
