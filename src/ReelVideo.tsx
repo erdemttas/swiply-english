@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { applicationId } from 'expo-application';
 import { WebView } from 'react-native-webview';
 import type { Reel } from './api';
@@ -19,10 +19,11 @@ export default function ReelVideo({ category, reel, suspended, preferences }: { 
   const [captionData, setCaptionData] = useState<{ url: string; cues: CaptionCue[] }>();
   const [size, setSize] = useState({ width: 0, height: 0 });
   const active = !suspended && foreground;
+  const initialActive = useRef(active).current;
   const origin = `https://${applicationId || 'host.exp.exponent'}`;
   const start = Math.max(0, Number(reel.start) || 0);
   const end = Number(reel.end) > start ? Number(reel.end) : undefined;
-  const html = useMemo(() => reelPlayerHtml(reel.youtubeVideoId || '', start, end, origin, preferences.layout), [reel.youtubeVideoId, start, end, origin, preferences.layout]);
+  const html = useMemo(() => reelPlayerHtml(reel.youtubeVideoId || '', start, end, origin, preferences.layout, initialActive), [reel.youtubeVideoId, start, end, origin, preferences.layout, initialActive]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => setForeground(state === 'active'));
@@ -73,6 +74,7 @@ export default function ReelVideo({ category, reel, suspended, preferences }: { 
             if (data.type === 'error') { setPlaying(false); setError('Video silinmiş, kısıtlanmış veya uygulamada oynatmaya kapalı olabilir.'); }
           } catch { /* Ignore unrelated WebView messages. */ }
         }} />}
+      {active && !error && (!ready || !playing) && <View pointerEvents="none" style={styles.loading}><ActivityIndicator size="large" color="#70D99A" /></View>}
     </View>}
       {active && !error && (lines.english || lines.turkish) ? <View pointerEvents="none" style={styles.subtitles}>
         {!!lines.english && <Text style={styles.english}>{cue?.words.length ? cue.words.map((word, index) => <Text key={`${index}:${word.text}`} style={word.target ? styles.target : undefined}>{index > 0 ? ' ' : ''}{word.text}</Text>) : lines.english}</Text>}
@@ -84,6 +86,7 @@ export default function ReelVideo({ category, reel, suspended, preferences }: { 
 const styles = StyleSheet.create({
   player: { position: 'absolute', zIndex: 0, elevation: 0, backgroundColor: '#000', overflow: 'hidden' },
   web: { flex: 1, zIndex: 0, backgroundColor: '#000' },
+  loading: { ...StyleSheet.absoluteFill, zIndex: 2, alignItems: 'center', justifyContent: 'center' },
   error: { flex: 1, padding: 12, justifyContent: 'center', gap: 8 },
   text: { color: '#FFF', textAlign: 'center', fontSize: 16 },
   button: { minHeight: 48, justifyContent: 'center', backgroundColor: '#26364B', borderRadius: 12, paddingHorizontal: 12 },

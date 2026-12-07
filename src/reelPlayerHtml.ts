@@ -1,13 +1,13 @@
 import type { PlaybackPreferences } from './playbackPreferences';
 
-export function reelPlayerHtml(videoId: string, start: number, end: number | undefined, origin: string, layout: PlaybackPreferences['layout']) {
-  const config = JSON.stringify({ videoId, start, end, origin, layout }).replace(/</g, '\\u003c');
+export function reelPlayerHtml(videoId: string, start: number, end: number | undefined, origin: string, layout: PlaybackPreferences['layout'], initialActive = false) {
+  const config = JSON.stringify({ videoId, start, end, origin, layout, initialActive }).replace(/</g, '\\u003c');
   return `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin-when-cross-origin"><style>
     html,body,#stage{margin:0;width:100%;height:100%;background:#000;overflow:hidden}
     #stage,#player,#background-player{position:absolute;border:0;max-width:none}
     #background-player{filter:blur(24px);opacity:.8;pointer-events:none}
   </style></head><body><div id="stage">${layout === 'blur' ? '<div id="background-player"></div>' : ''}<div id="player"></div></div><script>
-    var config=${config}, player, backgroundPlayer, mainReady=false, backgroundReady=false, allowed=false;
+    var config=${config}, player, backgroundPlayer, mainReady=false, backgroundReady=false, allowed=Boolean(config.initialActive);
     function send(data){window.ReactNativeWebView.postMessage(JSON.stringify(data));}
     function segment(){return {videoId:config.videoId,startSeconds:config.start,...(config.end?{endSeconds:config.end}:{})};}
     function resize(){
@@ -39,8 +39,8 @@ export function reelPlayerHtml(videoId: string, start: number, end: number | und
       if(!allowed)pauseBackground();
     };
     function onYouTubeIframeAPIReady(){
-      function options(){return {videoId:config.videoId,width:'100%',height:'100%',playerVars:{controls:0,playsinline:1,autoplay:0,rel:0,fs:0,disablekb:1,cc_load_policy:0,origin:config.origin,start:Math.floor(config.start)}};}
-      var main=options();main.events={
+      function options(autoplay){return {videoId:config.videoId,width:'100%',height:'100%',playerVars:{controls:0,playsinline:1,autoplay:autoplay?1:0,rel:0,fs:0,disablekb:1,cc_load_policy:0,origin:config.origin,start:Math.floor(config.start)}};}
+      var main=options(config.initialActive);main.events={
         onReady:function(e){
           player=e.target;mainReady=true;resize();
           if(allowed)player.loadVideoById(segment());
@@ -57,7 +57,7 @@ export function reelPlayerHtml(videoId: string, start: number, end: number | und
         onError:function(e){pauseBackground();send({type:'error',code:e.data});}
       };player=new YT.Player('player',main);
       if(config.layout==='blur'){
-        var bg=options();bg.events={onReady:function(e){backgroundPlayer=e.target;backgroundReady=true;backgroundPlayer.mute();backgroundPlayer.cueVideoById(segment());resize();syncBackground();}};
+        var bg=options(false);bg.events={onReady:function(e){backgroundPlayer=e.target;backgroundReady=true;backgroundPlayer.mute();backgroundPlayer.cueVideoById(segment());resize();syncBackground();}};
         backgroundPlayer=new YT.Player('background-player',bg);
       }
     }
