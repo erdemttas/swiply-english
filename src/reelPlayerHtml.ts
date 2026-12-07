@@ -43,9 +43,10 @@ export function reelPlayerHtml(videoId: string, start: number, end: number | und
       var main=options();main.events={
         onReady:function(e){
           player=e.target;mainReady=true;resize();
-          player.cueVideoById(segment());
+          if(allowed)player.loadVideoById(segment());
+          else player.cueVideoById(segment());
           send({type:'ready'});
-          if(allowed)player.playVideo();
+          if(allowed&&player.getPlayerState()!==1)player.playVideo();
         },
         onStateChange:function(e){
           if(e.data===1&&!allowed){player.pauseVideo();return;}

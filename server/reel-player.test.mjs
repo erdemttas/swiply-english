@@ -18,7 +18,7 @@ function playerPage(layout = 'fill', width = 375, height = 812) {
         playVideo() { this.plays++; this.state = 1; },
         pauseVideo() { this.pauses++; this.state = 2; },
         cueVideoById(segment) { this.time = segment.startSeconds; },
-        loadVideoById(segment) { this.loads++; this.time = segment.startSeconds; },
+        loadVideoById(segment) { this.loads++; this.time = segment.startSeconds; this.plays++; this.state = 1; },
         getPlayerState() { return this.state; }, getCurrentTime() { return this.time; },
         seekTo(time) { this.time = time; }, mute() { this.muted = true; },
       }; players[id] = p; return p;
@@ -52,10 +52,11 @@ test('ready player starts immediately when activated, loops only its clip and pa
   page.ready();
   const p = page.players.player;
   assert.equal(p.plays, 1);
+  assert.equal(p.loads, 1);
   assert.equal(p.options.playerVars.controls, 0);
   assert.equal(page.messages[0].type, 'ready');
   p.time = 18.6; page.tick();
-  assert.equal(p.loads, 1);
+  assert.equal(p.loads, 2);
   assert.equal(p.time, 12.5);
   assert.equal(page.messages.at(-1).type, 'time');
   assert.equal(page.messages.at(-1).seconds, 12.5);
